@@ -4,9 +4,9 @@ What the program does is in [spec.md](spec.md). This file holds the order of wor
 
 ## Status
 
-- Done: step 1, [Core](#core); step 2, [App, CLI, Xray and links](#app-cli-xray-and-links); step 3, [Engines and latency test](#engines-and-latency-test); step 4, [Desktop UI](#desktop-ui).
+- Done: step 1, [Core](#core); step 2, [App, CLI, Xray and links](#app-cli-xray-and-links); step 3, [Engines and latency test](#engines-and-latency-test).
 - Versions and formats are settled: [README.md](../README.md#versions).
-- Current step: step 5, [Android prototype](#android-prototype).
+- Current step: step 4, [Desktop UI](#desktop-ui). The client is started anew on Vue: only the base exists, the screens are not designed yet.
 
 ## How a step is done
 
@@ -82,25 +82,20 @@ Status: done.
 
 ### Desktop UI
 
-Scope: Wails v3 client over `app` with the same YAML files. Spec sections [4.5](spec.md#45-desktopyaml), [12.4](spec.md#124-desktop-ui-wails-v3).
+Scope: Wails v3 client with a Vue frontend over `app`, with the same YAML files. Spec sections [4.5](spec.md#45-desktopyaml), [12.4](spec.md#124-desktop-ui-wails-v3).
 
 #### Step 4
 
-Status: done.
+Status: in progress.
 
-- `clients/internal/wiring` shared by the Go clients; `clients/desktop` as a separate module.
-- `app` and `adapters`: editing of sources, builds, scenarios, templates and settings; progress of the latency test; desktop preferences.
-- Screens: Home, Sources, Builds, Scenarios, Logs, Settings; onboarding; tray; rights for TUN.
+- Base: a Wails v3 project with an empty Vue frontend. Done.
+- Design of the screens: comes from the owner.
+- Services over `app`, the screens, the DNS cache of `adapters/dns`.
 - Owner check:
-  - `go mod tidy` in the root and in `clients/desktop`, then `wails3 build`; the CLI still builds;
-  - from an empty configuration directory the onboarding leads to a working proxy on `127.0.0.1:2080`;
-  - add, edit, update and remove a source; a wrong URL changes nothing;
+  - `go mod tidy` in `clients/desktop`, then `wails3 build`; the CLI still builds;
   - the CLI and the application see the same sources, builds and selection;
-  - start, stop, select an outbound, test, cancel a test; a broken template fails with the output of the core;
-  - TUN on each system behaves as described for it;
-  - quit, window close, tray quit and a termination signal leave no core process;
-  - no secret appears in logs, errors or the Logs screen;
-  - light and dark themes; full keyboard use.
+  - quitting and a termination signal leave no core process;
+  - no secret appears in logs or errors.
 
 ### Android prototype
 

@@ -8,7 +8,7 @@ Unicode true
 ## from outside of Wails for debugging and development of the installer.
 ## 
 ## For development first make a wails nsis build to populate the "wails_tools.nsh":
-## > wails3 package GOOS=windows
+## > wails build --target windows/amd64 --nsis
 ## Then you can call makensis on this file with specifying the path to your binary:
 ## For a AMD64 only installer:
 ## > makensis -DARG_WAILS_AMD64_BINARY=..\..\bin\app.exe

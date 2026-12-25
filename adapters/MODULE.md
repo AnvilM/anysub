@@ -21,13 +21,14 @@ Implementations of the `app` ports: YAML storage, HTTP download, DNS resolving.
 
 ## Dependencies
 - Imports: `app`, `core`. `storeyaml` also imports `go.yaml.in/yaml/v3` (ADR-0010).
-- Imported by: `wiring`, `clients/desktop`.
+- Imported by: `wiring`.
 
 ## Invariants
 - ADP-1: unknown YAML fields are an error.
 - ADP-2: files are created with mode `0600` and replaced atomically.
 - ADP-3: a redirect to another origin drops credentials, `X-HWID` and source headers.
 - ADP-4: the downloaded and the decompressed size are bounded.
+- ADP-5: the DNS cache keeps only successful answers and gives one address per host until it is reset.
 
 ## Failure behavior
 - HTTP error, timeout or oversized answer -> the import fails and nothing is stored.
@@ -49,6 +50,7 @@ Implementations of the `app` ports: YAML storage, HTTP download, DNS resolving.
 - `storeyaml/write.go`: atomic writes.
 - `httpfetch/fetch.go`: subscription download.
 - `dns/doh.go`: DNS over HTTPS resolver.
+- `dns/cache.go`: DNS answers kept between builds; no client uses it yet.
 
 ## Topics
 - none

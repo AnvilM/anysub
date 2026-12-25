@@ -757,12 +757,11 @@ Operations: setting the data directory; CRUD of sources, scenarios and builds; i
 
 ### 12.4. Desktop UI (Wails v3)
 
-A single window with the screens Home (current build, start and stop, outbounds, selection, latency), Sources, Builds, Scenarios, Logs and Settings. The UI uses the same `app` and the same YAML files as the CLI; `--config-dir` overrides the directory. Only one instance of the application runs.
+The UI uses the same `app` and the same YAML files as the CLI; `--config-dir` overrides the directory. Only one instance of the application runs. Its screens and their structure are not defined yet.
 
-- At most one proxy session and one latency test exist at a time. Selecting an outbound while the build runs restarts the core. No proxy core outlives the application.
-- Scenarios and templates are edited as text. A new scenario starts from one of: local proxy for sing-box, local proxy for Xray (both on `127.0.0.1:2080`), link list, empty sing-box.
-- A build without an output gets `results/<name>.json` of the configuration directory, `.txt` for links.
+- At most one proxy session and one latency test exist at a time. No proxy core outlives the application.
 - TUN needs rights. Windows: the application offers to restart itself as administrator. Linux: it never runs as root; after a failed start it shows the `setcap` command for the binary. macOS: it explains that TUN needs a start with administrator rights from a terminal.
+- The successful DNS answers of `resolve-dns` are kept until the application exits or the user asks to resolve again, so that a preview, a start and a latency test use the same addresses.
 
 Managing the system proxy is a separate later stage. The TUN inbound comes from `use` (section 8.5) or from the user's template.
 

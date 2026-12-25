@@ -20,7 +20,7 @@ Use cases shared by all clients, and the ports that adapters and engines impleme
 
 ## Dependencies
 - Imports: `core`, standard library.
-- Imported by: `adapters`, `engines`, `wiring`, `clients/cli`, `clients/desktop`.
+- Imported by: `adapters`, `engines`, `wiring`, `clients/cli`.
 
 ## Invariants
 - APP-1: imports only the standard library, `core` and `app`.

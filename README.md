@@ -19,7 +19,9 @@ cd clients/desktop
 wails3 build
 ```
 
-The binary is written to `clients/desktop/bin/`. It takes `--config-dir`, like the CLI.
+The binary is written to `clients/desktop/bin/`.
+
+The desktop client is only a base for now: an empty window.
 
 ## Quick start
 

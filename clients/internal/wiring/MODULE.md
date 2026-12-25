@@ -18,7 +18,7 @@ The ports and engines of the Go clients, wired to the use cases.
 
 ## Dependencies
 - Imports: `app`, `adapters`, `engines`.
-- Imported by: `clients/cli`, `clients/desktop`.
+- Imported by: `clients/cli`.
 
 ## Invariants
 - none
