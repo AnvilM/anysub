@@ -4,66 +4,128 @@ What the program does is in [spec.md](spec.md). This file holds the order of wor
 
 ## Status
 
-- Skeleton only: component documents, package stubs, dependency test, acceptance fixtures. No logic.
-- Current milestone: [Core](#core).
+- Done: step 1, [Core](#core); step 2, [App, CLI, Xray and links](#app-cli-xray-and-links); step 3, [Engines and latency test](#engines-and-latency-test).
+- Versions and formats are settled: [README.md](../README.md#versions).
+- Current step: step 4, [Desktop UI](#desktop-ui). The client is started anew on Vue: only the base exists, the screens are not designed yet.
+
+## How a step is done
+
+1. Read `MODULE.md` of the components touched and the spec sections of the step.
+2. Run `python3 tools/docscheck.py affected <file...>` and read the decisions listed.
+3. Write the code and the `// INV` comments.
+4. Update what [AGENTS.md](../AGENTS.md#updating-documentation) requires and `Status` here.
+5. Run `python3 tools/docscheck.py` and hand over. The owner does the check named in the step.
+
+Steps are done in order. A step starts after the owner has checked the previous one.
 
 ## Milestones
 
-The order is that of [spec section 14](spec.md#14-implementation-order). Every milestone ends with passing tests and an updated `Status`.
+The order is that of [spec section 14](spec.md#14-implementation-order). Every milestone ends with an updated `Status`; the owner checks the result.
 
 ### Core
 
-- Scope: model and core API, `vless://` parser, selector, urltest, `use`, sing-box export. Spec sections [3](spec.md#3-architecture), [6](spec.md#6-link-parsing-coreparse), [7](spec.md#7-selection-language-coreselector), [8](spec.md#8-pipeline), [9](spec.md#9-export).
-- Done when: the NL-1 part of the [acceptance example](spec.md#13-acceptance-test-example) passes; the whole example needs Shadowsocks and passes in the next milestone.
+Scope: model and core API, `vless://` and `ss://` parsers, selector, deduplication, compatibility filter, urltest, override, detour, `use`, sing-box export. Spec sections [3](spec.md#3-architecture), [6](spec.md#6-link-parsing-coreparse), [7](spec.md#7-selection-language-coreselector), [8](spec.md#8-pipeline), [9](spec.md#9-export).
 
-### Full pipeline
+#### Step 1
 
-- Scope: Shadowsocks, deduplication, compatibility filter, override, detour.
-- Done when: `testdata/acceptance` passes as a golden test, with and without `use: DE-1`.
+Status: done.
 
-### App and CLI
+- `core`: the generation engine for a sing-box config, with `Build` and the public aliases.
 
-- Scope: YAML storage, subscription import and update, builds, saved selection, CLI without `run` and `test`. Spec sections [4](spec.md#4-storage), [5](spec.md#5-subscriptions-import-and-update-app--adapters), [10](spec.md#10-errors-warnings-writing), [11](spec.md#11-cli).
-- Done when: a build from a local test HTTP server writes the file atomically; a failed update keeps the old content.
+### App, CLI, Xray and links
 
-### Xray and links
+Scope: Xray and links exporters, ports, YAML storage, HTTP download, DNS over HTTPS, use cases, CLI without `run` and `test`. Spec sections [3](spec.md#3-architecture), [4](spec.md#4-storage), [5](spec.md#5-subscriptions-import-and-update-app--adapters), [8](spec.md#8-pipeline), [9](spec.md#9-export), [10](spec.md#10-errors-warnings-writing), [11](spec.md#11-cli).
 
-- Scope: Xray and links exporters.
-- Done when: golden files pass and links round-trip.
+#### Step 2
+
+Status: done.
+
+- `core`: Xray export (flat outbounds, stream settings, balancers, observatory, `dialerProxy`, `balancerTag`, the prefix warning), links export, `Check`.
+- `app`: ports for storage, download and resolving, `Engine` and `Session`, use cases, built-in default scenario, saved selection with one DNS cache for both `Build` calls.
+- `adapters`: strict YAML with atomic writes and mode `0600`, subscription download, DNS over HTTPS.
+- `cli`: the commands of spec section 11 except `run` and `test`.
+- Owner check:
+  - real links parse; broken and unsupported lines warn without secrets;
+  - selection expressions with precedence, quotes and negation select the expected nodes;
+  - both sing-box outputs of [spec section 13](spec.md#13-worked-example) match and pass `sing-box check`;
+  - both Xray outputs of spec section 13 match and pass `xray run -test`;
+  - a detour chain, a `2022-blake3` link and a plugin link work; refused nodes do not block a build;
+  - exported links parse back to the same nodes;
+  - two runs give the same bytes;
+  - add a real subscription and build; break its URL and update: the old content stays;
+  - the saved selection survives a subscription update;
+  - file modes are `0600`; no secret appears in any message.
 
 ### Engines and latency test
 
-- Scope: validate and run external binaries, `run`, `test`. Spec section [12](spec.md#12-engines-latency-test-clients).
-- Done when: golden configs pass `sing-box check` and `xray run -test`; the test reports every outbound.
+Scope: validate and run external binaries, `run`, `test`. Spec section [12](spec.md#12-engines-latency-test-clients).
 
-### Android prototype
+#### Step 3
 
-- Scope: one `.aar` from `facade` and `libbox`, a VLESS run through `VpnService`, a latency measurement.
-- Done when: it works on a device. If it does not, stop and discuss with the owner.
+Status: done.
+
+- `engines`: version, validate, start and stop for both cores; temporary config with mode `0600`.
+- Root `go.mod`: require and replace `anysub/engines` ([ADR-0008](decisions/ADR-0008.md)).
+- Signals and child processes are handled for Windows and for Unix.
+- `app`: `validate` in builds; CLI: `run`.
+- `core/probe`: tag list and probe config.
+- `app`: free ports, at most 10 requests at once, search for a refused outbound by halves.
+- CLI: `test` with `--url`, `--timeout`, `--json`.
+- Owner check:
+  - a valid build passes `sing-box check` and `xray run -test` through `build run`; a broken template fails the build and keeps the old file;
+  - without a binary the build succeeds with `not-validated`;
+  - `run` starts both cores; `--no-build` starts the existing file;
+  - after Ctrl+C, and after closing the terminal, no process and no temporary file remains on each desktop system;
+  - `test` measures every node, group and template outbound of both targets;
+  - one deliberately broken node gets its own error, its dependents too, and the others are measured;
+  - no UUID, password or key appears in logs or errors.
 
 ### Desktop UI
 
-- Scope: Wails v3 client. Screens are designed with the owner first.
+Scope: Wails v3 client with a Vue frontend over `app`, with the same YAML files. Spec sections [4.5](spec.md#45-desktopyaml), [12.4](spec.md#124-desktop-ui-wails-v3).
+
+#### Step 4
+
+Status: in progress.
+
+- Base: a Wails v3 project with an empty Vue frontend. Done.
+- Design of the screens: comes from the owner.
+- Services over `app`, the screens, the DNS cache of `adapters/dns`.
+- Owner check:
+  - `go mod tidy` in `clients/desktop`, then `wails3 build`; the CLI still builds;
+  - the CLI and the application see the same sources, builds and selection;
+  - quitting and a termination signal leave no core process;
+  - no secret appears in logs or errors.
+
+### Android prototype
+
+Scope: one `.aar` from `facade` and `libbox`, a VLESS run through `VpnService`, a latency measurement.
+
+#### Step 5
+
+- `facade` with gomobile-compatible types only; the Android build module; one `bind` call with `libbox` of the pinned sing-box version.
+- A minimal Kotlin application: `VpnService`, `openTun`, `protect`, latency.
+- Needs from the owner: a device and a working server.
+- If the owner finds that it does not work on a device, stop and discuss.
 
 ### Android client
 
-- Scope: Kotlin Compose client over `facade`.
+Scope: Kotlin Compose client over `facade`.
+
+#### Step 6
+
+- TUN through `use`; latency of a running VPN through `CommandClient.urlTest`.
+- GPLv3, under its own name.
 
 ## Planned components
 
 | Component | Path | ID | Milestone |
 |---|---|---|---|
 | facade | facade | FCD | Android prototype |
-| desktop | clients/desktop | DSK | Desktop UI |
 | android | clients/android | AND | Android prototype |
 
-## Open checks
+## Open questions
 
-To be settled during the milestone named; report the result to the owner.
+To be settled during the milestone named; report the answer to the owner.
 
-- Core: choose the sing-box version, record it in `README.md`, verify [spec section 9](spec.md#9-export) against its documentation.
-- Full pipeline: the Shadowsocks plugin format of that version.
-- Xray and links: choose the Xray version, verify TLS fields.
-- Engines: whether `sing-box check` and `xray run -test` catch a detour cycle and a missing outbound reference.
-- Engines: whether a probe rule with `balancerTag` works with the kept `observatory`.
-- Android prototype: whether `CommandClient.urlTest` can measure every outbound of a running config.
+- Android prototype: the build method and build tags of `libbox` for the pinned sing-box version.

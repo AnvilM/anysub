@@ -1,8 +1,6 @@
 # sing-box / Xray config generator: implementation specification
 
-This document is self-contained: no access to other projects or conversations is needed. The working name `configgen` may be replaced.
-
-The mark **[new]** denotes a decision that the prototype (the author's PHP utility) did not have, or one that deliberately changes its behavior.
+This document is self-contained: no access to other projects or conversations is needed.
 
 ## 1. Task
 
@@ -52,16 +50,19 @@ app/                use cases and interfaces (ports); imports only core
 adapters/           store-yaml, http, dns
 engines/            exec-singbox, exec-xray (desktop)
 facade/             stable API for non-Go clients
+clients/internal/wiring/   ports and engines shared by the Go clients
 clients/cli/        Go → app
-clients/desktop/    Wails → app
+clients/desktop/    Wails → app; separate Go module
 clients/android/    Kotlin → facade; also holds the Go build module (facade + libbox)
 ```
 
 Dependency rules:
 
-- `core` imports nothing else from the project and no external libraries; `app` imports only `core`. Enforced by an automated check.
+- `core` imports nothing else from the project and no external libraries; `app` imports only `core`.
 - `adapters` and `engines` implement the interfaces of `app`. A client chooses at startup which ones to connect.
-- `engines`, `clients/desktop` and the Android module are separate Go modules (one `go.work`), so that their dependencies do not reach the core and the CLI.
+- `engines`, `clients/desktop` and the Android module are separate Go modules (one `go.work`), so that their dependencies stay out of `core`, `app` and `adapters`. The CLI links `engines`; see [ADR-0008](decisions/ADR-0008.md).
+- `core` may use `net/netip` and `net/url`, which only parse values. It does no network input or output.
+- Types shared by the `core` packages (request, result, scenario, templates, node, warning and the warning codes) are declared in `core/model`. The root package `core` exposes the public ones as type aliases and constants, because `core` imports its subpackages and they cannot import it back.
 - Clients contain no generation logic.
 
 **`core` reads no files, does no networking, does not print, does not prompt and holds no global state.** An adapter parses YAML; the core receives ready structures.
@@ -70,13 +71,14 @@ Dependency rules:
 
 ```go
 func Build(ctx context.Context, req Request) (Result, error)
+func Check(s Scenario) error // validates a scenario and compiles its expressions
 
 type Request struct {
     Inputs    []Input    // in the order set by the build
     Scenario  Scenario
     Templates Templates  // JSON already read
     Resolver  Resolver   // needed only for resolve-dns
-    Use       string     // selected tag (section 8.5); empty = not set [new]
+    Use       string     // selected tag (section 8.5); empty = not set
 }
 type Input struct {
     Source string        // source name
@@ -87,7 +89,7 @@ type Resolver interface {
 }
 type Result struct {
     Output   []byte
-    Nodes    []NodeInfo  // all resulting outbounds [new]
+    Nodes    []NodeInfo  // all resulting outbounds
     Warnings []Warning   // code, message, source, tag
 }
 type NodeInfo struct {
@@ -98,9 +100,11 @@ type NodeInfo struct {
     Source   string
     Members  []string  // urltest only
     Selected bool
-    OriginServer string // address from the subscription, before resolve-dns; empty for urltest [new]
+    OriginServer string // address from the subscription, before resolve-dns; empty for urltest
 }
 ```
+
+`Build` returns the collected `Result.Warnings` also together with an error; `Output` and `Nodes` are then empty. A cancelled context is an error. `Result.Nodes` is in output order. Each template is empty (meaning `{}`) or one JSON object; anything else is an error.
 
 A client does not know in advance which outbounds will result: it learns that from `Result.Nodes`. After choosing one of them it repeats the request with `Use`. The core remembers nothing between calls.
 
@@ -127,11 +131,14 @@ Protocol settings are kept in separate structures. Extension: a new protocol = s
 
 The configuration directory comes from `os.UserConfigDir()` and is overridden by the `--config-dir` flag.
 
+Names of sources, scenarios and builds match `^[A-Za-z0-9_-][A-Za-z0-9._-]*$` and have at most 64 characters.
+
 ```
-configgen/
+anysub/
   sources.yaml
   builds.yaml
   settings.yaml
+  desktop.yaml     preferences of the desktop client
   subscriptions/   stored content of the sources
   scenarios/<name>.yaml
   templates/...
@@ -144,10 +151,12 @@ work:
   url: https://a.example/sub
 home:
   url: https://b.example/sub
-  user_agent: configgen/0.1
+  user_agent: anysub/0.1
   hwid: ""          # if not empty, sent in the X-HWID header
   headers: {}
 ```
+
+Each source also has `updated`, the time of its last successful import (RFC 3339, UTC). The content of a source is stored decoded in `subscriptions/<name>`.
 
 ### 4.2. Scenario
 
@@ -168,22 +177,23 @@ steps:
     where: "source=work"
 ```
 
-For Xray, `templates` takes `balancer` and `observatory` instead of `urltest`. A missing or empty `where` means all nodes. A step has exactly one action, an `override` exactly one key. Unknown YAML fields are an error **[new]**. Paths are relative to the configuration directory.
+A template that does not belong to `target` is an error. `links` reads no templates.
+
+For Xray, `templates` takes `balancer` and `observatory` instead of `urltest`. A missing or empty `where` means all nodes. A step has exactly one action, an `override` exactly one key. Unknown YAML fields are an error. Paths are relative to the configuration directory.
 
 All scenario fields:
 
 | Field | Required | Default | Meaning |
 |---|---|---|---|
 | `target` | yes | none | `sing-box`, `xray` or `links` |
-| `templates.base` | for `sing-box` and `xray` | none | path to the user's full config (section 9.5) |
+| `templates.base` | no | `{}` | path to the user's full config (section 9.5) |
 | `templates.outbound` | no | `{}` | common fields of every node |
 | `templates.urltest` | no, `sing-box` only | `{}` | common fields of groups |
 | `templates.balancer`, `templates.observatory` | no, `xray` only | `{}` | common fields of balancer and observatory |
 | `select` | no | all nodes | list of expressions (section 7) |
 | `exclude` | no | nothing | list of expressions |
 | `steps` | no | empty | list of steps (section 8) |
-| `use` | no | section 8.5 | `{ tag: … }` |
-| `placeholder` | no | `proxy` | placeholder tag in the base template (section 8.5) |
+| `use` | no | not set | `{ tag: … }` (section 8.5) |
 
 ### 4.3. builds.yaml
 
@@ -197,11 +207,13 @@ laptop:
 
 The relation is many-to-many: one source may be part of several builds, one scenario may be used by several builds.
 
-`app` keeps the user's selection next to the build, not in the scenario: one scenario may be part of several builds. Together with the tag it stores server, port and source (for a group only the tag). The server here is the **original address from the subscription** (`NodeInfo.OriginServer`), not `server` after `resolve-dns`: the IP of a domain may differ from build to build, and comparing by IP would lose the selection. If after a subscription update the server, port and source do not match the node under this tag, `app` looks for a node by original address, port and source; if there is no unambiguous match, the selection is not passed and a warning is issued.
+`scenario` is optional; without it the build uses the built-in default scenario. `build add` stores `output` as an absolute path resolved against the current directory. A relative `output` written by hand is resolved against the configuration directory.
+
+`app` keeps the user's selection next to the build, not in the scenario: one scenario may be part of several builds. Together with the tag it stores server, port and source (for a group only the tag), as `selected: {tag, server, port, source}` in `builds.yaml`. The tag given with `--use` takes priority over the saved selection, and the saved selection over `use` of the scenario. The server here is the **original address from the subscription** (`NodeInfo.OriginServer`), not `server` after `resolve-dns`: the IP of a domain may differ from build to build, and comparing by IP would lose the selection. If after a subscription update the server, port and source do not match the node under this tag, `app` looks for a node by original address, port and source; if there is no unambiguous match, the selection is not passed and a warning is issued.
 
 To do this check, `app` first calls `Build` without `Use`, finds the needed tag in `Result.Nodes` and calls `Build` again with `Use`.
 
-A subscription can be used without a scenario of its own: `app` substitutes a built-in default scenario (`target: sing-box`, no filters or steps, standard template). For the core it is no different from an ordinary one.
+A subscription can be used without a scenario of its own: `app` substitutes a built-in default scenario (`target: sing-box`, no templates, filters or steps). For the core it is no different from an ordinary one.
 
 ### 4.4. settings.yaml
 
@@ -210,7 +222,7 @@ The file and each of its fields are optional. Default values:
 ```yaml
 http:
   timeout: 10s
-  user_agent: configgen/0.1
+  user_agent: anysub/0.1
   follow_redirects: true
   gzip: true
 dns:
@@ -223,7 +235,24 @@ engines:
   xray: xray
 ```
 
+An engine path that is relative and contains a path separator is resolved against the configuration directory; a bare name is looked up in `PATH`.
+
 The `user_agent` of a source takes precedence over the common one.
+
+Each `dns.doh` entry is a JSON API endpoint. It is queried with `GET <endpoint>?name=<host>&type=A` (or `AAAA`) and the header `Accept: application/dns-json`. The endpoints are tried in order until one answers.
+
+### 4.5. desktop.yaml
+
+Written by the desktop client only. The file and each of its fields are optional.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `theme` | `system` | `system`, `light` or `dark` |
+| `build` | not set | the build chosen last |
+| `close_to_tray` | `false` | keep running in the tray when the window is closed |
+| `test_url` | not set | URL of the latency test; not set means the default of section 12.2 |
+| `test_timeout` | `5s` | time limit of one latency request |
+| `tun_confirmed` | `false` | the notice about TUN was accepted |
 
 ## 5. Subscriptions: import and update (app + adapters)
 
@@ -234,12 +263,12 @@ The content of a subscription is stored locally, and a build works only with the
 - `source remove`: delete the source and its content. If it is used in a build, refuse (without `--force`).
 - Successful import: a response was received, the format is recognized and it contains at least one parsable node (or it is a valid JSON config).
 - Content is written atomically; the time of the last successful update is stored per source.
-- `generate --url` downloads without saving. If no URL succeeded, it is an error.
+- `generate --url` downloads without saving. If no URL succeeded, it is an error. These inputs have no source name, so they are named `url1`, `url2` and so on by the position of the `--url` argument; a failed download does not shift the names of the others. The names are what the `source` property and `NodeInfo.Source` show.
 
 Download rules:
 
-- Up to 10 redirects (301, 302, 303, 307, 308), HTTP(S) only. When the origin changes, do not forward `Authorization`, `Cookie`, `Proxy-Authorization`, nor `X-HWID` and the source headers **[new: the last two]**.
-- Decompress gzip both when the header says so and when it was not requested. Limit the size of the decompressed response to 10 MB; exceeding it is an import error **[new]**.
+- Up to 10 redirects (301, 302, 303, 307, 308), HTTP(S) only. When the origin changes, do not forward `Authorization`, `Cookie`, `Proxy-Authorization`, nor `X-HWID` and the source headers.
+- Decompress gzip both when the header says so and when it was not requested. Limit the size of the decompressed response to 10 MB; exceeding it is an import error.
 - Format detection after `TrimSpace`:
   1. If it is not JSON and has a line starting with `^[a-z][a-z0-9+.-]*://` (case-insensitive), it is a link list.
   2. Otherwise, if it is Base64, decode it.
@@ -253,6 +282,13 @@ Download rules:
 
 One line = one node. A broken or unsupported line produces a warning and is skipped. Zero nodes across all sources is an error.
 
+- Lines are split at `\n` and trimmed; empty lines are ignored silently. The schemes `vless` and `ss` are compared case-insensitively; any other scheme gives a warning.
+- The fragment is everything after the first `#`. User info ends at the last `@` of the part before the query. A `/` between the port and `?` or `#` is allowed.
+- An IPv6 host must be in brackets and is stored without them.
+- The query is split at `&` only and decoded with query unescaping (`+` is a space). Of a repeated parameter the first one counts. A bad escape skips the line.
+- Parameter values such as `security` and `type` are case-sensitive. `fp` is stored in lower case.
+- The warning of a skipped line is `line <n>: <reason>`. The reason names the parameter, never its value. The warning carries the tag only if user info, host and port were parsed.
+
 ### 6.1. Tag
 
 Taken from the fragment (`#...`). Decoding order:
@@ -261,7 +297,7 @@ Taken from the fragment (`#...`). Decoding order:
 2. Otherwise, if it has `%XX`, URL-decode it (`+` becomes a space).
 3. Otherwise leave it as is.
 
-An empty tag is replaced with `<type>-<server>:<port>` **[new]**.
+If percent-decoding fails, the tag stays as it is. An empty tag is replaced with `<type>-<server>:<port>`; an IPv6 server is written in brackets.
 
 ### 6.2. VLESS
 
@@ -276,13 +312,17 @@ An empty tag is replaced with `<type>-<server>:<port>` **[new]**.
 | `fp` | uTLS fingerprint |
 | `alpn` | comma-separated list (tls); drop empty and repeated elements and those not matching `^[A-Za-z0-9][A-Za-z0-9._/-]*$` |
 | `flow` | optional |
+| `encryption` | absent, empty or `none`; anything else (VLESS Encryption): the node is skipped |
+| `headerType` | absent, empty or `none`; anything else (HTTP header obfuscation): the node is skipped |
 | `type` | absent, `tcp`, `raw`: no transport; `ws`; `xhttp`; anything else: the node is skipped |
 | `path` | required for `ws`, optional for `xhttp` |
 | `host` | ws, xhttp |
 | `mode` | xhttp |
-| `extra` | xhttp, a JSON object; invalid JSON: the node is skipped |
+| `extra` | xhttp, a JSON object; anything that is not a JSON object: the node is skipped. Every key named `allowInsecure`, at any depth and in any letter case, is removed |
 
-All other parameters are ignored. In particular, `allowInsecure` and `insecure` in links are **deliberately not read**: certificate verification can be disabled only by the scenario rule `override: { tls-insecure: true }` (section 8.1). A subscription cannot disable verification by itself.
+All other parameters are ignored. In particular, `allowInsecure` and `insecure` in links are **deliberately not read**: certificate verification can be disabled only by the scenario rule `override: { tls-insecure: true }` (section 8.1). A subscription cannot disable verification by itself. This also holds for the settings nested inside `extra`.
+
+A node with `encryption` or `headerType` set as above is skipped, not exported without them: without the parameter the node could not connect.
 
 ### 6.3. Shadowsocks
 
@@ -290,12 +330,14 @@ All other parameters are ignored. In particular, `allowInsecure` and `insecure` 
 
 USERINFO is supported in two forms:
 
-- plain `method:password` with percent-encoding (usual for `2022-*`). Split at the first `:`, then decode both parts **[new: the prototype loses these]**;
-- Base64 of `method:password`: standard and URL-safe alphabets, with and without padding **[new: URL-safe]**.
+- plain `method:password` with percent-encoding (usual for `2022-*`). Split at the first `:`, then decode both parts;
+- Base64 of `method:password`: standard and URL-safe alphabets, with and without padding.
 
 Methods: `2022-blake3-aes-128-gcm`, `2022-blake3-aes-256-gcm`, `2022-blake3-chacha20-poly1305`, `none`, `aes-128-gcm`, `aes-192-gcm`, `aes-256-gcm`, `chacha20-ietf-poly1305`, `xchacha20-ietf-poly1305`, `aes-128-ctr`, `aes-192-ctr`, `aes-256-ctr`, `aes-128-cfb`, `aes-192-cfb`, `aes-256-cfb`, `rc4-md5`, `chacha20-ietf`, `xchacha20`.
 
-`plugin`: `name;options`. The name is only `obfs-local` or `v2ray-plugin`.
+USERINFO that contains `:` is the plain form. An unknown method and an empty password (except with the method `none`) skip the line.
+
+`plugin`: `name;options`, split at the first `;`. The name is only `obfs-local` or `v2ray-plugin`; any other one skips the line.
 
 Go pitfall: `url.ParseQuery` rejects an unescaped `;`, so `plugin` must be parsed from the raw query string. Links in real subscriptions are not always strictly valid, so `url.Parse` may need a wrapper.
 
@@ -303,9 +345,10 @@ Go pitfall: `url.ParseQuery` rejects an unescaped `;`, so `plugin` must be parse
 
 Performed across all sources in build order.
 
-- Nodes that are equal in everything except tag and source count as one. The first stays (and therefore its `source`).
+- Nodes that are equal in everything except tag and source count as one. The first stays (and therefore its `source`). Every parsed field is compared; `server` as written, `extra` by its canonical JSON.
 - Different nodes with the same tag get `tag #2`, `tag #3` and so on.
-- **[new]** Tags of nodes and urltests must not coincide with tags of outbounds in the base template. A node gets a suffix; for a urltest it is an error.
+- Tags of nodes and urltests must not coincide with tags of outbounds in the base template. A node gets a suffix; for a urltest it is an error.
+- Suffixes are given in node order: the first of ` #2`, ` #3` and so on that neither an earlier node nor the base template has.
 
 ## 7. Selection language (core/selector)
 
@@ -323,13 +366,16 @@ op    := '=' | '!=' | '~' | '!~'
 - An unquoted value ends at a space or `, & | ( ) ' "`. In quotes `'…'` or `"…"` only the escapes `\'`, `\"`, `\\` are allowed. A value cannot be empty.
 - Property name: `[A-Za-z_][A-Za-z0-9_]*`, case-insensitive.
 - If a node has no value for a property, `=` and `~` give false, while `!=` and `!~` give true.
-- Syntax errors show the position. For an unknown property suggest a similar name.
+- Spaces and tabs separate tokens. Syntax errors show the position, counted in characters from 1. For an unknown property suggest a name within an edit distance of 2.
+- A `port` value that is not an integer from 1 to 65535 is an error.
+- Values of `type` and `security` are case-insensitive; all others are case-sensitive. `ss` stands for `shadowsocks` only with `=` and `!=`.
+- A urltest has values for `type` and `tag` only.
 
 | Property | Values | Note |
 |---|---|---|
 | `type` | `vless`, `shadowsocks` (`ss`), `urltest` | values are case-insensitive; a glob does not expand aliases |
 | `tag` | string | |
-| `source` | source name | **[new]** a urltest has no value |
+| `source` | source name | a urltest has no value |
 | `server` | domain or IP | |
 | `port` | 1–65535 | only `=` and `!=` |
 | `security` | `tls`, `reality` | case-insensitive |
@@ -345,12 +391,18 @@ op    := '=' | '!=' | '~' | '!~'
 The order is strictly:
 
 1. Parsing, deduplication, unique tags.
-2. Drop the nodes that `target` does not support (section 9), with a warning. An expression cannot bring them back.
+2. Drop the nodes that `target` does not support (section 9.1), with a warning. An expression cannot bring them back.
 3. `select` and `!exclude`. An empty result is an error.
 4. `steps` in the order written. Each step sees the result of all previous ones.
 5. Export.
 
-A rule whose `where` matched no node is an error.
+A rule whose `where` matched no node is an error. A rule that matches only nodes its action does not apply to is not.
+
+A scenario is checked and all its expressions are compiled before parsing: a step has exactly one action, an `override` exactly one key with a non-empty string or, for `tls-verify-name-from-sni` and `resolve-dns`, `true`; `detour.via` is not empty; an empty string in `select` or `exclude` is an error, an empty `where` means all nodes. An unknown target is an error.
+
+`select` lines are combined with AND, `exclude` lines with OR. A line that matches nothing is not an error by itself.
+
+The compatibility filter runs once, before the steps. A value set by `override` is not checked again: an invalid UUID, password or SNI is reported by config validation (section 10).
 
 ### 8.1. override
 
@@ -371,7 +423,7 @@ Common rules:
 **`tls-insecure`.**
 
 - `sing-box`: exported as `tls.insecure`.
-- `xray`: **not supported** **[new]**. `allowInsecure` is never exported. If a node has the value `true`, a warning with the node's tag is issued, "tls-insecure is not supported by Xray"; the node stays in the config with ordinary certificate verification. For `false` there is no warning. Xray has no direct equivalent: `pinnedPeerCertSha256` requires a certificate fingerprint known in advance, and `verifyPeerCertByName` changes the name that is verified but does not disable verification. Certificate fingerprints are not part of the first version.
+- `xray`: **not supported**. `allowInsecure` is never exported. If a node has the value `true`, a warning with the node's tag is issued, "tls-insecure is not supported by Xray"; the node stays in the config with ordinary certificate verification. For `false` there is no warning. Xray has no direct equivalent: `pinnedPeerCertSha256` requires a certificate fingerprint known in advance, and `verifyPeerCertByName` changes the name that is verified but does not disable verification. Certificate fingerprints are not part of the first version.
 - `links`: not written to the link; no warning.
 
 **`tls-verify-name-from-sni`.** Remembers the SNI the node had **at the moment of the step** as the name for certificate verification. Exported only to Xray (`verifyPeerCertByName`); not exported to `sing-box` or `links`, without a warning. To send a new SNI in the connection while verifying the certificate by the original name, the step must come **before** `tls-sni`:
@@ -388,8 +440,9 @@ This works only if the server presents a certificate for the original name.
 
 - Changes only the `server` field of VLESS and Shadowsocks nodes. If `server` is already an IP (v4 or v6), the node is not touched and DNS is not queried.
 - `sni`, the transport `host` and other fields do not change.
-- Resolves only the selected nodes, in parallel, A first, then AAAA. On failure the domain stays and a warning is issued.
-- If a replaced node has the `ws` or `xhttp` transport and an empty `host`, the Host header may end up holding the IP (behind a CDN this usually does not work). The replacement is still done and a warning is issued **[new]**.
+- A request with this step and no `Resolver` is an error.
+- Resolves only the selected nodes, each unique host once, at most 16 at a time, A first, then AAAA. On failure the domain stays and a warning is issued.
+- If a replaced node has the `ws` or `xhttp` transport and an empty `host`, the Host header may end up holding the IP (behind a CDN this usually does not work). The replacement is still done and a warning is issued.
 - Later steps see the new `server`. The original address is kept in `OriginServer` and used only for the saved selection (section 4.3).
 
 ### 8.2. urltest
@@ -397,62 +450,108 @@ This works only if the server presents a certificate for the original name.
 Creates a new node of type `urltest` from the nodes of the current set that match `where`.
 
 - Tag: from the step, otherwise from the `tag` field of the urltest template (for Xray of the balancer template), otherwise `urltest`. A repeated tag or a clash with a node tag is an error.
+- A step that would get no members is an error. The tag must also differ from the outbound tags of the base template.
 - sing-box: a group may include groups created **earlier**; an empty `where` captures them too. A group cannot include itself.
 - Xray: nesting is impossible, a urltest never becomes a member.
 - Later overrides do not change a group. The order of groups in the config matches the order of steps.
-- **[new]** The optional field `params` (an object) is applied on top of the template of this group: `urltest: { tag: fast, params: { interval: 1m } }`.
+- The optional field `params` (an object) is applied on top of the template of this group: `urltest: { tag: fast, params: { interval: 1m } }`.
 
 ### 8.3. detour
 
 `detour: { via: <tag> }` assigns an intermediate outbound to the selected nodes.
 
-- The target must exist in the set at the moment of the step. A urltest can be used after it is created, and only in sing-box.
+- The target must exist in the set at the moment of the step; an outbound of the base template cannot be named. A urltest can be used after it is created, and only in sing-box: with `xray` it is an error.
 - Only vless and shadowsocks get a detour. A node cannot be its own detour.
 - **The first rule wins**: a node that already has a detour is skipped (not an error).
 - Cycles are not checked separately: the proxy core does that at the config validation step (section 10).
 
 ### 8.4. target: links
 
-Only `select`, `exclude` and `override` apply; urltest and detour steps are skipped with a warning. The proxy core support filter is not applied; templates are not needed. The results of `tls-insecure` and `tls-verify-name-from-sni` are not written to links: the link format (section 9.4) has no such parameters.
+Only `select`, `exclude` and `override` apply; urltest and detour steps are skipped with a warning; their `where` is not evaluated. The proxy core support filter is not applied; templates are not needed. The results of `tls-insecure` and `tls-verify-name-from-sni` are not written to links: the link format (section 9.4) has no such parameters.
 
-### 8.5. use: the selected outbound **[new]**
+### 8.5. use: the selected outbound
 
-Selection is a generation rule, not a separate mode of operation.
+`use` is the only thing that makes the core add something the templates and steps did not ask for: a TUN inbound and a routing rule that sends its traffic to the selected outbound.
 
 ```yaml
 use: { tag: NL-1 }   # in the scenario, optional
 ```
 
-- `Request.Use` overrides `use` of the scenario.
+- `Request.Use` overrides `use` of the scenario. How a client chooses `Request.Use`: [section 4.3](#43-buildsyaml).
 - Applied after all steps. Any resulting node or urltest may be named.
-- If not set: the first urltest, or, if there are none, the first node.
-- If the tag does not exist: the default is taken and a warning is issued.
+- If not set, nothing is added and no outbound is selected. There is no default selection.
+- If the tag does not exist, a warning is issued and nothing is added. An outbound of the base template cannot be named: its tag counts as not found.
 - The config contains all outbounds regardless of the selection. No new outbounds are added for the selection.
 - Does not apply to `links`; a given `use` produces a warning.
 
-**How the selection gets into the config.** In the base template a placeholder is written instead of the tag of the selected outbound, `proxy` by default (the name is changed by the scenario field `placeholder: proxy`). It is an ordinary routing rule of the user, for example `tun → proxy`. The core replaces the placeholder with the selected tag.
+What is added is the same with and without a base template. The inbound is appended to `inbounds`, the rule to the end of the routing rules, so the rules of the template take precedence. Missing objects and arrays are created; the rest of the template is unchanged. No DNS settings are added. An inbound of the template already tagged `anysub-tun` is an error.
 
-- sing-box: `outbound` in `route.rules` (including nested logical rules), `route.final`, `detour` in the template (including those of DNS servers), `download_detour` of rule-sets. Check the full list of references in the documentation of the chosen version.
-- Xray: `outboundTag` in `routing.rules`. If a urltest is selected, the `outboundTag` field is replaced with `balancerTag`. `dialerProxy` holding the placeholder while a urltest is selected is an error.
-- Only these references are replaced, not every `proxy` string in the template.
-- If the template has no placeholder, issue a warning: the selection has no effect.
-- A node tag equal to the placeholder gets a suffix; a urltest or a template outbound with that tag is an error.
+sing-box:
+
+```json
+{ "inbounds": [ { "type": "tun", "tag": "anysub-tun",
+                  "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"], "auto_route": true } ],
+  "route": { "rules": [ { "inbound": "anysub-tun", "outbound": "<tag>" } ],
+             "auto_detect_interface": true } }
+```
+
+`route.auto_detect_interface` is set to `true` even if the template says otherwise: without it the traffic of the core can loop back into the TUN.
+
+Xray:
+
+```json
+{ "inbounds": [ { "protocol": "tun", "tag": "anysub-tun",
+                  "settings": { "gateway": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
+                                "autoSystemRoutingTable": ["0.0.0.0/0", "::/0"],
+                                "autoOutboundsInterface": "auto" } } ],
+  "routing": { "rules": [ { "type": "field", "inboundTag": ["anysub-tun"], "outboundTag": "<tag>" } ] } }
+```
+
+If a urltest is selected, the Xray rule has `balancerTag` instead of `outboundTag`.
+
+Running a config with a TUN inbound on desktop needs administrator rights.
 
 ## 9. Export
 
 Empty and absent fields of a node are not exported. `false` values are exported.
 
+The output is indented with two spaces, has sorted keys, unescaped HTML characters and one trailing newline. A part of the base template (`outbounds`, `inbounds`, `route`, `route.rules`) of a wrong JSON type is an error when it has to be read or changed.
+
 ### 9.1. Compatibility
+
+The formats and limits of section 9 are those of the proxy core versions pinned in [README.md](../README.md). One node that a proxy core refuses makes it reject the whole config, so such nodes are dropped before export, each with a warning ([ADR-0007](decisions/ADR-0007.md)).
 
 | Condition | sing-box | Xray |
 |---|---|---|
-| `flow` is set and is not `xtls-rprx-vision` | not supported | passed as is |
-| `flow=xtls-rprx-vision` without tls/reality | not supported | not supported |
+| `flow` is set to a value other than `xtls-rprx-vision` or `xtls-rprx-vision-udp443` | not supported | not supported |
+| `flow=xtls-rprx-vision-udp443` | not supported | supported |
+| `flow` is set and the node has no `tls` or `reality` | not supported | not supported |
+| `flow` is set and the node has a `ws` or `xhttp` transport | not supported | not supported |
 | transport `xhttp` | not supported | supported |
+| `xhttp` with a `mode` other than absent, `auto`, `packet-up`, `stream-up`, `stream-one` | not supported | not supported |
+| `reality` with the `ws` transport | supported | not supported |
+| VLESS without `tls` and `reality` to a server that is not private | supported | not supported |
+| VLESS UUID that is neither a UUID nor a string of 1 to 30 bytes | supported | not supported |
+| Shadowsocks method `none`, `aes-192-gcm` or any `ctr`, `cfb`, `rc4-md5`, `chacha20-ietf`, `xchacha20` method | supported | not supported |
+| Shadowsocks `plugin` | see below | not supported ([ADR-0005](decisions/ADR-0005.md)) |
+| Shadowsocks 2022 password of the wrong form | not supported | not supported |
 
-Reality for both proxy cores: `pbk` is base64url of exactly 32 bytes without padding; `sid` is empty or hex of even length up to 16 characters.
+"UUID" means 32 hex digits or the 8-4-4-4-12 hyphenated form, in any letter case. Plugin options are split at `;`, each at the first `=`; the last value of a key counts. `links` has no compatibility filter.
 
-sing-box fingerprints (case-insensitive): `chrome`, `firefox`, `edge`, `safari`, `360`, `qq`, `ios`, `android`, `random`, `randomized`. For reality a missing or unknown fingerprint is replaced with `chrome`; for tls the `utls` block is not exported. In Xray `fp` is passed as is; for reality the default is `chrome`.
+**Private server** (Xray): an IP that is loopback, private or link-local; a domain without a dot; or a domain equal to or under `lan`, `localdomain`, `example`, `invalid`, `localhost`, `test`, `local`, `home.arpa` or `internal`.
+
+**Shadowsocks 2022 password**: standard Base64 with padding of a key of 16 bytes (`2022-blake3-aes-128-gcm`) or 32 bytes (the other two methods). The two AES methods also accept several such keys joined by `:`; `2022-blake3-chacha20-poly1305` accepts one.
+
+**Shadowsocks plugin in sing-box**: `obfs-local` with `obfs` absent, `http` or `tls`; `v2ray-plugin` with `mode` absent, `websocket` or `quic`. Other modes are not supported.
+
+**Reality** (both proxy cores): `pbk` is base64url of exactly 32 bytes without padding; `sid` is empty or hex of even length up to 16 characters.
+
+**Fingerprints** are matched without regard to case and written in lower case.
+
+- sing-box accepts `chrome`, `firefox`, `edge`, `safari`, `360`, `qq`, `ios`, `android`, `random`, `randomized`.
+- Xray accepts the same and `randomizednoalpn`.
+- For `reality` a missing or unaccepted fingerprint is replaced with `chrome`, without a warning.
+- For `tls` sing-box gets no `utls` block when the fingerprint is missing or unaccepted. Xray gets `fingerprint` only when it is accepted.
 
 ### 9.2. sing-box
 
@@ -467,48 +566,71 @@ VLESS:
   "transport": { "type": "ws", "path": "/…", "headers": { "Host": "…" } } }
 ```
 
-`alpn` and `insecure` belong to ordinary TLS, `reality` only to reality. `insecure` appears only after `override: tls-insecure`.
+`alpn` and `insecure` belong to ordinary TLS, `reality` only to reality. `insecure` appears only after `override: tls-insecure`. Reality requires the `utls` block. `spx` has no sing-box field and is not exported.
+
+The example shows all fields at once and is not a valid node: compatibility (section 9.1) does not allow `flow` together with a transport, and a node has either ordinary TLS or reality.
 
 Shadowsocks: `{ "type": "shadowsocks", "tag", "server", "server_port", "method", "password", "detour", "plugin", "plugin_opts" }`.
 
-urltest: the object of the urltest template, plus `params`, plus `"type": "urltest"` and `"tag"`; member tags are appended to `outbounds` after those the template had.
+urltest: the object of the urltest template, plus `params`, plus `"type": "urltest"` and `"tag"`; member tags are appended to `outbounds` after those the template had. `params` is merged onto the template by the rules of `templates.outbound` (section 9.5). A group template whose `outbounds` is not an array of strings, or whose `tag` is not a string, is an error.
 
 ### 9.3. Xray
 
-VLESS:
+Outbound settings are flat: the server and the credentials are directly in `settings`. The pinned Xray rejects the nested `vnext` and `servers` lists.
+
+VLESS with `xhttp` over reality:
 
 ```json
 { "tag": "…", "protocol": "vless",
-  "settings": { "vnext": [ { "address": "…", "port": 443,
-      "users": [ { "id": "…", "flow": "…", "encryption": "none" } ] } ] },
+  "settings": { "address": "…", "port": 443, "id": "…", "encryption": "none", "flow": "…" },
   "streamSettings": {
+    "method": "xhttp",
     "security": "reality",
     "realitySettings": { "serverName": "…", "fingerprint": "chrome",
-                         "publicKey": "…", "shortId": "…", "spiderX": "…" },
-    "network": "xhttp",
+                         "password": "…", "shortId": "…", "spiderX": "/…" },
     "xhttpSettings": { "mode": "…", "host": "…", "path": "…", "extra": {} },
     "sockopt": { "dialerProxy": "detour-tag" } } }
 ```
 
-For TLS: `"security": "tls"`, `"tlsSettings": { "serverName", "fingerprint", "alpn", "verifyPeerCertByName" }`. For ws: `"network": "ws"`, `"wsSettings": { "path", "headers": { "Host" } }`. The output has no `allowInsecure` field (section 8.1).
+As in section 9.2, `flow` never appears together with a transport.
 
-Shadowsocks: `{ "tag", "protocol": "shadowsocks", "settings": { "servers": [ { "address", "port", "method", "password", "plugin", "pluginOpts" } ] }, "streamSettings": { "sockopt": { "dialerProxy" } } }`.
+- `encryption` is always `none`.
+- `method` is `websocket` or `xhttp`; without a transport it is omitted.
+- `security` is `tls` or `reality`; without TLS it is omitted.
+- `password` holds the `pbk` of the node.
+- `spiderX` is omitted when the node's `spx` does not start with `/`.
+- For TLS: `"security": "tls"`, `"tlsSettings": { "serverName", "fingerprint", "alpn", "verifyPeerCertByName" }`.
+- For ws: `"wsSettings": { "path", "host" }`. The Host header goes into `host`, not into `headers`.
+- The output has no `allowInsecure` field (section 8.1).
+- `streamSettings` is omitted when it would be empty.
+
+Shadowsocks:
+
+```json
+{ "tag": "…", "protocol": "shadowsocks",
+  "settings": { "address": "…", "port": 8388, "method": "…", "password": "…" },
+  "streamSettings": { "sockopt": { "dialerProxy": "detour-tag" } } }
+```
+
+Xray has no Shadowsocks plugins and silently ignores a `plugin` field, so nodes with a plugin are dropped (section 9.1).
 
 A urltest does not become an outbound but:
 
-- a balancer in `routing.balancers[]`: the balancer template plus `params`, `tag` and `selector` (selectors of the template, then member tags);
-- one common `observatory`: the observatory template, with the template selectors and the members of all groups, without repeats, in `subjectSelector`.
+- a balancer in `routing.balancers[]`: the balancer template plus `params`, `tag` and `selector` (selectors of the template, then member tags). If neither the template nor `params` sets `strategy`, it is `{ "type": "leastPing" }` ([ADR-0006](decisions/ADR-0006.md));
+- one common `observatory`: the observatory template, with the template selectors and the members of all groups, without repeats, in `subjectSelector`. `leastPing` does not work without it.
 
-**Important:** Xray matches `selector` and `subjectSelector` by tag **prefix**. A member `NL` also captures `NL #2`. **[new]** If a member tag is a prefix of the tag of a node outside the group, issue a warning.
+The balancers are appended to those of the base template. A base template that already has `observatory` while the scenario creates a urltest is an error.
+
+**Important:** Xray matches `selector` and `subjectSelector` by tag **prefix**. A member `NL` also captures `NL #2`. If a member tag is a prefix of the tag of a node outside the group, issue a warning.
 
 ### 9.4. links
 
 - `vless://UUID@host:port?...#tag`, parameters `security`, `sni`, `pbk`, `sid`, `spx`, `fp`, `alpn`, `flow`, `type`, `path`, `host`, `mode`, `extra`.
 - `ss://base64(method:password)@host:port?plugin=...#tag`.
 
-Values and the tag are percent-encoded, IPv6 is in square brackets.
+Values and the tag are percent-encoded, IPv6 is in square brackets. Absent fields are omitted. The Shadowsocks user info is URL-safe Base64 without padding.
 
-Tag encoding rules **[new]**, required by the decoding order of section 6.1:
+Tag encoding rules, required by the decoding order of section 6.1:
 
 - a space is encoded as `%20`, `%` as `%25`, **`+` always as `%2B`** (otherwise the parser turns it into a space). The standard `url.PathEscape` leaves `+` as is, so it is not enough on its own;
 - if after encoding the tag still passes the Base64 check of section 6.1, the first character is encoded as `%XX` (for example `T` as `%54`). Then the parser does not take the tag for Base64.
@@ -517,9 +639,10 @@ Parsing the result must give the same node. Exceptions, which the link format do
 
 ### 9.5. Templates and merging
 
-- `base`: the user's full config. Nodes are appended to the end of `outbounds`; everything else is preserved unchanged, including unknown fields and empty `{}`.
-- `outbound`: common fields of every ordinary node (not urltest). **[new]** The merge is deep: objects are merged recursively, node values take precedence, arrays are replaced.
-- A missing optional template equals `{}`. A specified but unreadable or invalid one is an error **[new]**.
+- `base`: the user's full config, optional; a missing one equals `{}`. Nodes are appended to the end of `outbounds`; everything else is preserved unchanged, including unknown fields and empty `{}`. The only additions beyond nodes and groups are those of section 8.5.
+- `outbound`: common fields of every ordinary node (not urltest). The merge is deep: objects are merged recursively, node values take precedence, arrays are replaced.
+- The base template is responsible for DNS. A sing-box template with two or more DNS servers must set `route.default_domain_resolver` (or `domain_resolver` in `templates.outbound`), otherwise nodes whose `server` is a domain do not pass validation. With one DNS server or none, neither is needed.
+- A missing optional template equals `{}`. A specified but unreadable or invalid one is an error.
 - Decode JSON with `UseNumber`. Key order need not be preserved.
 
 ## 10. Errors, warnings, writing
@@ -542,28 +665,39 @@ Full list of warnings:
 | `resolve-dns` on ws/xhttp with an empty `host` | 8.1 |
 | `tls-insecure: true` with `target: xray` | 8.1 |
 | urltest or detour step with `target: links` | 8.4 |
-| Tag of `use` not found; `use` set for `links`; no placeholder in the template | 8.5 |
+| Tag of `use` not found; `use` set for `links` | 8.5 |
 | A member tag prefix captures a node outside the group (Xray) | 9.3 |
 | The saved selection could not be matched to a node | 4.3 |
 | A ready config written without the scenario, or a source skipped | 5 |
 | Config not validated: no engine for `target` | 10 |
 
-On any error the result file does not change. Write atomically: a temporary file in the same directory, then rename.
+On any error the result file does not change. Write atomically: a temporary file in the same directory, then rename. Result files have mode `0600`.
 
-Config validation (`validate`, enabled by default): before replacing the file, `app` calls `Engine.Validate` for the needed `target`. On desktop this is `sing-box check -c <tmp>` or `xray run -test -c <tmp>`, on Android `checkConfig` of libbox. If validation fails, it is an error carrying the output of the proxy core. If there is no engine for `target`, it is the warning "config not validated". Rules that sing-box or Xray already check are not duplicated in the utility **[new]**.
+Config validation (`validate`, enabled by default): before replacing the file, `app` calls `Engine.Validate` for the needed `target`. On desktop this is `sing-box check -c <tmp>` or `xray run -test -c <tmp>`, on Android `checkConfig` of libbox. If validation fails, it is an error carrying the output of the proxy core. All output of a proxy core, in errors and in logs, is redacted: each secret value of the config the core runs is replaced with `***`. If there is no engine for `target`, it is the warning "config not validated". Rules that sing-box or Xray already check are not duplicated in the utility. `links` is never validated and gets no such warning.
 
 ## 11. CLI
 
 ```
-configgen source add|list|remove|update
-configgen scenario list|check <name>
-configgen build add|list|remove
-configgen build run <name> [--use TAG] [--dry-run] [--json]
-configgen generate --url URL ... --scenario NAME [--dry-run]   # without saving
-configgen nodes <build>                                        # preview the nodes
-configgen run <build> [--no-build]                             # build and run, Ctrl+C stops
-configgen test <build> [--url URL] [--timeout 5s] [--json]     # latency of all outbounds
+anysub [--config-dir DIR] <command>
+anysub source add NAME URL [--user-agent UA] [--hwid ID] [--header "K: V"]...
+anysub source list
+anysub source remove NAME [--force]
+anysub source update (NAME | --all)
+anysub scenario list
+anysub scenario check NAME
+anysub build add NAME --source S [--source S]... [--scenario N] --output PATH [--no-validate]
+anysub build list
+anysub build remove NAME
+anysub build run NAME [--use TAG] [--dry-run] [--json]
+anysub generate --url URL [--url URL]... [--scenario N] [--output PATH] [--dry-run]
+anysub nodes BUILD                                         # preview the nodes
+anysub run BUILD [--no-build]                              # build and run, Ctrl+C stops
+anysub test BUILD [--url URL] [--timeout 5s] [--json]      # latency of all outbounds
 ```
+
+`generate` does not save the subscriptions. It writes to stdout; `--output PATH` writes a file instead. `--dry-run` ignores `--output`, prints to stdout and does not validate. A dry run never writes files and never saves a selection. `source list` never prints URLs, HWID or header values.
+
+`run` without `--no-build` does what `build run` does and starts the written config; with `--no-build` it starts the output file of the build as it is. The logs of the proxy core go to stderr. Ctrl+C ends `run` with exit code 0; a proxy core that exits by itself ends it with exit code 1. Outbounds that fail do not change the exit code of `test`: it is 0 if the test itself finished.
 
 The result goes to stdout, warnings to stderr. Exit code 0 on success (including with warnings), 1 on error.
 
@@ -585,7 +719,7 @@ type Session interface {
 }
 ```
 
-Desktop engines run an external binary, create the temporary config with mode `0600` and delete it, and terminate the child process when the client exits. `app` does not require an engine to be written in Go.
+Desktop engines run an external binary, create the temporary config with mode `0600` and delete it, and terminate the child process when the client exits. The working directory of the proxy core is the configuration directory if it exists, otherwise the current directory. `Start` returns when the process has started, and its `ctx` does not limit the life of the session. `Stop` asks the process to exit and kills it after 5 s. The output of the proxy core is redacted (section 10). `app` does not require an engine to be written in Go.
 
 A client declares its capabilities (the set of engines). They limit running and testing, but not generation: an Xray scenario cannot be run on Android, and the UI hides these actions. For `target: links` running and testing are unavailable.
 
@@ -593,47 +727,54 @@ A client declares its capabilities (the set of engines). They limit running and 
 
 **Every outbound of the resulting config** is tested: nodes, urltest groups and outbounds of the base template (`direct` and others). An outbound that cannot carry a request (for example `block`) gets an error as its result; this is normal.
 
-The input of the test is the finished config (`Result.Output`) and `target`, so exactly what will be run is checked, including templates and detour. `core/probe` does not use `Result.Nodes`.
+The input of the test is the finished config (`Result.Output`) and `target`, so exactly what will be run is checked, including templates and detour. `core/probe` does not use `Result.Nodes`. `test` generates the config in memory with the saved selection; it writes nothing and does not validate the full config.
 
 1. `core/probe` reads the config and returns the list of tags to test:
    - all elements of `outbounds`;
    - for Xray also all `routing.balancers` (this is how Xray represents urltest groups).
+
+   An outbound without a tag is tested under the name `untagged-<index>`, set in the probe config only. A repeated tag, or a balancer tag equal to an outbound tag, is an error. sing-box `endpoints` take part in dependencies but are not tested.
 2. `app` picks a free port for each tag.
 3. `core/probe` builds the probe config from the same config:
    - **kept**: `outbounds` (and in sing-box `endpoints`) unchanged, `log` settings, DNS servers, routing settings that are not rules (for example `route.final`, `route.default_domain_resolver`), in Xray `routing.balancers`, `observatory`, `burstObservatory`;
    - **replaced**: all inbounds, with one local inbound on `127.0.0.1` per tag (sing-box `mixed`, Xray `http`) tagged `probe-0`, `probe-1` and so on;
    - **replaced**: all routing rules, with one per inbound. sing-box: `{ "inbound": "probe-0", "outbound": "<tag>" }`. Xray: `{ "type": "field", "inboundTag": ["probe-0"], "outboundTag": "<tag>" }`; for a balancer `balancerTag` is used instead of `outboundTag`;
-   - **removed**: everything that may occupy ports or download data: `experimental`, `route.rule_set`, `dns.rules`, in Xray `api`, `stats`, `metrics`.
-4. The client runs the probe config with its engine.
-5. Common code in `app` makes an HTTP request through each port (by default `https://www.gstatic.com/generate_204`, timeout 5 s, no more than 10 at once) and measures the whole time, including connection setup.
+   - **removed**: everything that may occupy ports or download data: `experimental`, `services`, `ntp`, `http_clients`, `route.default_http_client`, `route.rule_set`, `dns.rules`, in Xray `api`, `stats`, `metrics`;
+   - top-level keys not listed as replaced or removed are kept.
+4. The client runs the probe config with its engine. If the session ends before its ports accept connections, new ports are picked and it is started once more.
+5. Common code in `app` makes an HTTP request through each port (by default `https://www.gstatic.com/generate_204`, timeout 5 s, no more than 10 at once) and measures the whole time, including connection setup. A measurement succeeds on an HTTP status 200-299; redirects are not followed and environment proxies are ignored.
 6. The result for each tag: latency or error. The session is always stopped.
 
 For a group the latency is measured through the member selected at the moment of the request. Right after start a group may not have finished its own measurements yet.
 
-One bad outbound must not break the whole test. If the probe config fails validation, `app` splits the set of tags in half until it finds the culprit. Together with an excluded outbound, everything that references it (detour, group members) is removed from the config; a group left without members is removed too. The culprit and its dependents get an error as their result. If the config fails validation even without the tested outbounds, the test ends with the error of the proxy core.
+One bad outbound must not break the whole test. If the probe config fails validation, `app` splits the set of tags in half until it finds the culprit. Together with an excluded outbound, every outbound that depends on it (detour, `dialerProxy`, Xray `proxySettings.tag`, group members) is removed from the config; a group left without members is removed too. The culprit and its dependents get an error as their result. Other references to a removed tag are changed in the probe config only: `route.final` is deleted; a DNS server whose `detour` names the tag loses the `detour`; `default` of a group and `fallbackTag` of a balancer are deleted. The dependents are found by `core/probe` itself, because Xray accepts a `dialerProxy` that names a missing outbound. If the config fails validation even without the tested outbounds, the test ends with the error of the proxy core.
 
 ### 12.3. facade
 
 A wrapper over `app` for non-Go clients. Only simple gomobile-compatible types: strings, numbers, `[]byte`, `error`, callback interfaces. Structures are passed as JSON with an `apiVersion` field.
 
-Operations: setting the data directory; CRUD of sources, scenarios and builds; import and update of subscriptions; build; node preview; list of tags to test, preparing the probe config and measuring over a list of ports. Android provides config validation through a callback interface. API changes are guarded by contract tests.
+Operations: setting the data directory; CRUD of sources, scenarios and builds; import and update of subscriptions; build; node preview; list of tags to test, preparing the probe config and measuring over a list of ports. Android provides config validation through a callback interface. 
 
 ### 12.4. Desktop UI (Wails v3)
 
-Screens and UI behavior are designed later. The UI uses the same `app` and the same YAML files as the CLI.
+The UI uses the same `app` and the same YAML files as the CLI; `--config-dir` overrides the directory. Only one instance of the application runs. Its screens and their structure are not defined yet.
 
-Managing the system proxy and TUN with administrator rights is a separate later stage.
+- At most one proxy session and one latency test exist at a time. No proxy core outlives the application.
+- TUN needs rights. Windows: the application offers to restart itself as administrator. Linux: it never runs as root; after a failed start it shows the `setcap` command for the binary. macOS: it explains that TUN needs a start with administrator rights from a terminal.
+- The successful DNS answers of `resolve-dns` are kept until the application exits or the user asks to resolve again, so that a preview, a start and a latency test use the same addresses.
+
+Managing the system proxy is a separate later stage. The TUN inbound comes from `use` (section 8.5) or from the user's template.
 
 ### 12.5. Android
 
 - UI in Kotlin, generation and storage through `facade`, data in the private directory of the application.
 - `facade` and `libbox` are built **into one** `.aar` by a single bind call: two independently built Go runtimes cannot be loaded into one process. Take the build method and the set of build tags from the sing-box repository.
 - `VpnService`: the proxy core calls `openTun()`, Kotlin creates the interface through `VpnService.Builder` and hands over the descriptor; outgoing sockets of the core are excluded through `protect(fd)`. Start: `CommandServer.startOrReloadService`.
-- Separate templates for Android, with a TUN inbound.
-- Latency test: without a running VPN the probe config runs without TUN. With a running VPN, take the latency of the outbounds of the running config through `CommandClient.urlTest`. Verify with the prototype; if this way cannot measure every outbound, tell the author.
+- The TUN inbound comes from `use` (section 8.5); templates used together with `use` need none of their own.
+- Latency test: without a running VPN the probe config runs without TUN. With a running VPN, take the latency of the outbounds of the running config through `CommandClient.urlTest`. If this way cannot measure every outbound, tell the author.
 - The code of the official client is under GPLv3 and forbids using its name.
 
-## 13. Acceptance test example
+## 13. Worked example
 
 Source `demo` (UUID and keys are fake):
 
@@ -645,9 +786,7 @@ ss://YWVzLTI1Ni1nY206c2VjcmV0@de.example.com:8388#DE-1
 `templates/singbox/base.json`:
 
 ```json
-{ "inbounds": [ { "type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": 2080 } ],
-  "outbounds": [ { "type": "direct", "tag": "direct" } ],
-  "route": { "rules": [ { "inbound": "mixed-in", "outbound": "proxy" } ], "final": "direct" } }
+{ "outbounds": [ { "type": "direct", "tag": "direct" } ] }
 ```
 
 `templates/singbox/urltest.json`:
@@ -684,36 +823,45 @@ Expected `outbounds`:
 ]
 ```
 
-Expected rule in `route.rules`: `{ "inbound": "mixed-in", "outbound": "auto" }`. With `Use: "DE-1"` it has `"outbound": "DE-1"`, the rest of the config is the same.
+With `target: xray`, `templates.base` holding one `freedom` outbound tagged `direct`, and the same urltest step, the outbounds appended after `direct` are:
+
+```json
+[
+  { "tag": "NL-1", "protocol": "vless",
+    "settings": { "address": "nl.example.com", "port": 443,
+                  "id": "11111111-1111-1111-1111-111111111111",
+                  "encryption": "none", "flow": "xtls-rprx-vision" },
+    "streamSettings": { "security": "reality",
+      "realitySettings": { "serverName": "www.example.org", "fingerprint": "chrome",
+                           "password": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                           "shortId": "0123abcd" } } },
+  { "tag": "DE-1", "protocol": "shadowsocks",
+    "settings": { "address": "de.example.com", "port": 8388,
+                  "method": "aes-256-gcm", "password": "secret" } }
+]
+```
+
+The config also gets `routing.balancers` `[{ "tag": "auto", "selector": ["NL-1", "DE-1"], "strategy": { "type": "leastPing" } }]` and `observatory` `{ "subjectSelector": ["NL-1", "DE-1"] }`.
+
+Without `use` neither config gets an inbound or a routing rule. With `Use: "auto"` both get those of section 8.5: the sing-box rule has `"outbound": "auto"`, the Xray rule has `"balancerTag": "auto"`. With `Use: "DE-1"` the rules name `DE-1` in `outbound` and `outboundTag`, the rest of the config is the same.
+
+Without any template and `use`, the config holds only what comes from the subscription and the steps: `outbounds` and, for Xray with a urltest, its balancer and observatory.
 
 ## 14. Implementation order
 
-Every stage ends with passing tests.
-
-1. `core`: model, vless parser, selector, urltest, `use`, sing-box export. Passes the example of section 13.
-2. Shadowsocks, deduplication, compatibility, override and detour.
-3. `app` and `adapters`: storage, subscription import, builds; CLI.
-4. Xray and links export.
-5. `engines`: validation and running; latency test in the CLI.
-6. Android prototype: one `.aar` from `facade` and `libbox`, running VLESS through `VpnService`, latency measurement. If it does not work, stop and discuss with the author.
-7. Desktop UI on Wails v3.
-8. Android client.
-
-Tests: table tests for parsers and expressions, golden files for export, fuzz for parsers and selector, a local HTTP server for downloading. Check separately: order of steps, "last override" and "first detour", preservation of `{}` from the template, the file staying unchanged on error, the old subscription being kept on a failed update. Check on the chosen versions whether `sing-box check` and `xray run -test` catch a detour cycle and a reference to a missing outbound; if not, tell the author before adding a check of our own.
-
-Mandatory tests for the accepted decisions:
-
-- the list of test tags contains nodes, groups and template outbounds; the probe config passes validation by the proxy core for sing-box and Xray (including a balancer);
-- `resolve-dns` does not touch a node with an IP in `server` and does not change `sni` or `host`;
-- the saved selection survives a change of the domain's IP;
-- `allowInsecure=1` in a link does not affect the node; an Xray config has no `allowInsecure` and there is a warning;
-- link round-trip for tags with `+`, `%`, a space and tags that look like Base64.
+1. `core`: model, vless and Shadowsocks parsers, selector, deduplication, compatibility, urltest, override, detour, `use`, sing-box export.
+2. `app` and `adapters`: storage, subscription import, builds; CLI. Xray and links export.
+3. `engines`: validation and running; latency test in the CLI.
+4. Desktop UI on Wails v3.
+5. Android prototype: one `.aar` from `facade` and `libbox`, running VLESS through `VpnService`, latency measurement. If it does not work, stop and discuss with the author.
+6. Android client.
 
 ## 15. Instructions for the implementer
 
-- The config formats of sing-box and Xray change between releases. Before writing exporters choose specific versions, check against their official documentation, record the versions in README and verify golden files with their binaries. Where they differ from section 9, follow the documentation of the proxy core and tell the author. Check the Shadowsocks plugin format and the TLS fields of Xray with particular care. According to available information, `allowInsecure` has been removed from Xray since v26.2.6 (the official documentation still lists it as deprecated), so the utility does not export it. Also check that a probe inbound with `balancerTag` works together with the kept `observatory`.
+- The config formats of sing-box and Xray change between releases. The pinned versions are in [README.md](../README.md). To move to another version, check section 9 against the source and documentation of that version, run the example of section 13 through `sing-box check` and `xray run -test`, and change section 9 and README.md together.
+- A proxy core can accept a field it does not know and ignore it. A config that passes validation does not prove that every field has an effect.
 - Do not link sing-box or Xray packages anywhere except the Android module (section 12.5).
 - Pin the sing-box version for desktop and the libbox version for Android and update them together.
 - Do not add features beyond this document without approval.
 
-Not part of the first version: other protocols (trojan, vmess, hysteria2), the grpc, http, quic and httpupgrade transports, iOS, running and testing through Xray on Android, system proxy and TUN management on desktop.
+Not part of the first version: other protocols (trojan, vmess, hysteria2), the grpc, http, quic and httpupgrade transports, VLESS Encryption, certificate fingerprints, iOS, running and testing through Xray on Android, system proxy management on desktop.

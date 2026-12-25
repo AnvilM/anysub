@@ -1,7 +1,10 @@
-/configgen
+/anysub
 *.exe
-*.test
-*.out
 *.aar
 tmp/
 __pycache__/
+node_modules/
+clients/desktop/frontend/dist/
+clients/desktop/frontend/bindings/
+clients/desktop/bin/
+.task/

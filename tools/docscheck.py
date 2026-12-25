@@ -23,7 +23,6 @@ BAD_TOPIC_NAMES = {"api.md", "models.md", "overview.md"}
 MODULE_LIMIT, TOPIC_LIMIT = 150, 300
 STATUSES = {"skeleton", "active"}
 NUMBERED_OK = {"docs/spec.md"}
-ARCH_TESTS = "internal/archtest/"
 DEC_DIR = ROOT / "docs" / "decisions"
 DEC_FILE_RE = re.compile(r"ADR-\d{4}\.md")
 DEC_REF_RE = re.compile(r"\bADR-(\d+)\b")
@@ -205,7 +204,7 @@ def check_inv_refs(files, defined):
                 err(f, f"`INV {inv}`: unknown invariant prefix")
                 continue
             path, ids, _ = defined[m.group(1)]
-            if not f.startswith((path + "/", ARCH_TESTS)):
+            if not f.startswith(path + "/"):
                 err(f, f"`INV {inv}` belongs to component {path}")
             elif inv not in ids:
                 err(f, f"`INV {inv}` is not defined in MODULE.md")
