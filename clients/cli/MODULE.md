@@ -7,7 +7,7 @@ covers: [clients/cli/**]
 # cli
 
 ## Purpose
-The `configgen` command.
+The `anysub` command.
 
 ## Boundaries
 - Owns: arguments, output, exit codes, choice of adapters and engines.

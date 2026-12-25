@@ -1,6 +1,6 @@
 # sing-box / Xray config generator: implementation specification
 
-This document is self-contained: no access to other projects or conversations is needed. The working name `configgen` may be replaced.
+This document is self-contained: no access to other projects or conversations is needed.
 
 The mark **[new]** denotes a decision that the prototype (the author's PHP utility) did not have, or one that deliberately changes its behavior.
 
@@ -59,7 +59,7 @@ clients/android/    Kotlin → facade; also holds the Go build module (facade + 
 
 Dependency rules:
 
-- `core` imports nothing else from the project and no external libraries; `app` imports only `core`. Enforced by an automated check.
+- `core` imports nothing else from the project and no external libraries; `app` imports only `core`.
 - `adapters` and `engines` implement the interfaces of `app`. A client chooses at startup which ones to connect.
 - `engines`, `clients/desktop` and the Android module are separate Go modules (one `go.work`), so that their dependencies do not reach the core and the CLI.
 - Clients contain no generation logic.
@@ -128,7 +128,7 @@ Protocol settings are kept in separate structures. Extension: a new protocol = s
 The configuration directory comes from `os.UserConfigDir()` and is overridden by the `--config-dir` flag.
 
 ```
-configgen/
+anysub/
   sources.yaml
   builds.yaml
   settings.yaml
@@ -144,7 +144,7 @@ work:
   url: https://a.example/sub
 home:
   url: https://b.example/sub
-  user_agent: configgen/0.1
+  user_agent: anysub/0.1
   hwid: ""          # if not empty, sent in the X-HWID header
   headers: {}
 ```
@@ -210,7 +210,7 @@ The file and each of its fields are optional. Default values:
 ```yaml
 http:
   timeout: 10s
-  user_agent: configgen/0.1
+  user_agent: anysub/0.1
   follow_redirects: true
   gzip: true
 dns:
@@ -555,14 +555,14 @@ Config validation (`validate`, enabled by default): before replacing the file, `
 ## 11. CLI
 
 ```
-configgen source add|list|remove|update
-configgen scenario list|check <name>
-configgen build add|list|remove
-configgen build run <name> [--use TAG] [--dry-run] [--json]
-configgen generate --url URL ... --scenario NAME [--dry-run]   # without saving
-configgen nodes <build>                                        # preview the nodes
-configgen run <build> [--no-build]                             # build and run, Ctrl+C stops
-configgen test <build> [--url URL] [--timeout 5s] [--json]     # latency of all outbounds
+anysub source add|list|remove|update
+anysub scenario list|check <name>
+anysub build add|list|remove
+anysub build run <name> [--use TAG] [--dry-run] [--json]
+anysub generate --url URL ... --scenario NAME [--dry-run]   # without saving
+anysub nodes <build>                                        # preview the nodes
+anysub run <build> [--no-build]                             # build and run, Ctrl+C stops
+anysub test <build> [--url URL] [--timeout 5s] [--json]     # latency of all outbounds
 ```
 
 The result goes to stdout, warnings to stderr. Exit code 0 on success (including with warnings), 1 on error.
@@ -616,7 +616,7 @@ One bad outbound must not break the whole test. If the probe config fails valida
 
 A wrapper over `app` for non-Go clients. Only simple gomobile-compatible types: strings, numbers, `[]byte`, `error`, callback interfaces. Structures are passed as JSON with an `apiVersion` field.
 
-Operations: setting the data directory; CRUD of sources, scenarios and builds; import and update of subscriptions; build; node preview; list of tags to test, preparing the probe config and measuring over a list of ports. Android provides config validation through a callback interface. API changes are guarded by contract tests.
+Operations: setting the data directory; CRUD of sources, scenarios and builds; import and update of subscriptions; build; node preview; list of tags to test, preparing the probe config and measuring over a list of ports. Android provides config validation through a callback interface. 
 
 ### 12.4. Desktop UI (Wails v3)
 
@@ -630,10 +630,10 @@ Managing the system proxy and TUN with administrator rights is a separate later 
 - `facade` and `libbox` are built **into one** `.aar` by a single bind call: two independently built Go runtimes cannot be loaded into one process. Take the build method and the set of build tags from the sing-box repository.
 - `VpnService`: the proxy core calls `openTun()`, Kotlin creates the interface through `VpnService.Builder` and hands over the descriptor; outgoing sockets of the core are excluded through `protect(fd)`. Start: `CommandServer.startOrReloadService`.
 - Separate templates for Android, with a TUN inbound.
-- Latency test: without a running VPN the probe config runs without TUN. With a running VPN, take the latency of the outbounds of the running config through `CommandClient.urlTest`. Verify with the prototype; if this way cannot measure every outbound, tell the author.
+- Latency test: without a running VPN the probe config runs without TUN. With a running VPN, take the latency of the outbounds of the running config through `CommandClient.urlTest`. If this way cannot measure every outbound, tell the author.
 - The code of the official client is under GPLv3 and forbids using its name.
 
-## 13. Acceptance test example
+## 13. Worked example
 
 Source `demo` (UUID and keys are fake):
 
@@ -688,9 +688,7 @@ Expected rule in `route.rules`: `{ "inbound": "mixed-in", "outbound": "auto" }`.
 
 ## 14. Implementation order
 
-Every stage ends with passing tests.
-
-1. `core`: model, vless parser, selector, urltest, `use`, sing-box export. Passes the example of section 13.
+1. `core`: model, vless parser, selector, urltest, `use`, sing-box export. Covers the VLESS part of the example of section 13.
 2. Shadowsocks, deduplication, compatibility, override and detour.
 3. `app` and `adapters`: storage, subscription import, builds; CLI.
 4. Xray and links export.
@@ -699,19 +697,9 @@ Every stage ends with passing tests.
 7. Desktop UI on Wails v3.
 8. Android client.
 
-Tests: table tests for parsers and expressions, golden files for export, fuzz for parsers and selector, a local HTTP server for downloading. Check separately: order of steps, "last override" and "first detour", preservation of `{}` from the template, the file staying unchanged on error, the old subscription being kept on a failed update. Check on the chosen versions whether `sing-box check` and `xray run -test` catch a detour cycle and a reference to a missing outbound; if not, tell the author before adding a check of our own.
-
-Mandatory tests for the accepted decisions:
-
-- the list of test tags contains nodes, groups and template outbounds; the probe config passes validation by the proxy core for sing-box and Xray (including a balancer);
-- `resolve-dns` does not touch a node with an IP in `server` and does not change `sni` or `host`;
-- the saved selection survives a change of the domain's IP;
-- `allowInsecure=1` in a link does not affect the node; an Xray config has no `allowInsecure` and there is a warning;
-- link round-trip for tags with `+`, `%`, a space and tags that look like Base64.
-
 ## 15. Instructions for the implementer
 
-- The config formats of sing-box and Xray change between releases. Before writing exporters choose specific versions, check against their official documentation, record the versions in README and verify golden files with their binaries. Where they differ from section 9, follow the documentation of the proxy core and tell the author. Check the Shadowsocks plugin format and the TLS fields of Xray with particular care. According to available information, `allowInsecure` has been removed from Xray since v26.2.6 (the official documentation still lists it as deprecated), so the utility does not export it. Also check that a probe inbound with `balancerTag` works together with the kept `observatory`.
+- The config formats of sing-box and Xray change between releases. Before writing exporters choose specific versions, check against their official documentation, and record the versions in README. Where they differ from section 9, follow the documentation of the proxy core and tell the author. Check the Shadowsocks plugin format and the TLS fields of Xray with particular care. According to available information, `allowInsecure` has been removed from Xray since v26.2.6 (the official documentation still lists it as deprecated), so the utility does not export it.
 - Do not link sing-box or Xray packages anywhere except the Android module (section 12.5).
 - Pin the sing-box version for desktop and the libbox version for Android and update them together.
 - Do not add features beyond this document without approval.

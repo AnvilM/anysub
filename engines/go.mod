@@ -1,3 +1,3 @@
-module configgen/engines
+module anysub/engines
 
 go 1.27

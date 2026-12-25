@@ -1,4 +1,4 @@
-// Command configgen generates sing-box and Xray configs from subscriptions.
+// Command anysub generates sing-box and Xray configs from subscriptions.
 package main
 
 import (
@@ -7,6 +7,6 @@ import (
 )
 
 func main() {
-	fmt.Fprintln(os.Stderr, "configgen: not implemented")
+	fmt.Fprintln(os.Stderr, "anysub: not implemented")
 	os.Exit(1)
 }
