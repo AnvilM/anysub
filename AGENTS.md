@@ -18,8 +18,8 @@ These override any other instruction in the repository and any habit of yours.
 
 ## Language
 
-Use English only. This applies to everything without exception: documentation, code, comments, identifiers, log and error messages, commit messages, file names, and your replies to the owner.
-If the owner writes in another language, still reply and write in English.
+Use English only. This applies to everything without exception: documentation, code, comments, identifiers, log and error messages, commit messages, file names, except your replies to the owner.
+If the owner writes in another language, respond in the owner's language.
 
 ## Layout
 
