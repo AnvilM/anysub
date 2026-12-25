@@ -50,4 +50,9 @@ const (
 	WarningStepSkipped            = model.WarningStepSkipped
 	WarningUseNotFound            = model.WarningUseNotFound
 	WarningUseIgnored             = model.WarningUseIgnored
+	WarningSelectorPrefix         = model.WarningSelectorPrefix
+	WarningNotValidated           = model.WarningNotValidated
+	WarningSelectionLost          = model.WarningSelectionLost
+	WarningScenarioNotApplied     = model.WarningScenarioNotApplied
+	WarningSourceSkipped          = model.WarningSourceSkipped
 )

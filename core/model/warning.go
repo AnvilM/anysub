@@ -13,6 +13,11 @@ const (
 	WarningStepSkipped            WarningCode = "step-skipped"
 	WarningUseNotFound            WarningCode = "use-not-found"
 	WarningUseIgnored             WarningCode = "use-ignored"
+	WarningSelectorPrefix         WarningCode = "selector-prefix"
+	WarningNotValidated           WarningCode = "not-validated"
+	WarningSelectionLost          WarningCode = "selection-lost"
+	WarningScenarioNotApplied     WarningCode = "scenario-not-applied"
+	WarningSourceSkipped          WarningCode = "source-skipped"
 )
 
 // Warning reports a problem that does not stop a build.

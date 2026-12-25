@@ -2,9 +2,11 @@ package model
 
 // Templates holds JSON documents already read. An empty one means {}.
 type Templates struct {
-	Base     []byte // the user's full config
-	Outbound []byte // common fields of every node
-	URLTest  []byte // common fields of groups
+	Base        []byte // the user's full config
+	Outbound    []byte // common fields of every node
+	URLTest     []byte // sing-box: common fields of groups
+	Balancer    []byte // Xray: common fields of balancers
+	Observatory []byte // Xray: the observatory
 }
 
 // Scenario holds the rules that turn nodes into a config.

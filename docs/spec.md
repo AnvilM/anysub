@@ -70,6 +70,7 @@ Dependency rules:
 
 ```go
 func Build(ctx context.Context, req Request) (Result, error)
+func Check(s Scenario) error // validates a scenario and compiles its expressions
 
 type Request struct {
     Inputs    []Input    // in the order set by the build
@@ -129,6 +130,8 @@ Protocol settings are kept in separate structures. Extension: a new protocol = s
 
 The configuration directory comes from `os.UserConfigDir()` and is overridden by the `--config-dir` flag.
 
+Names of sources, scenarios and builds match `^[A-Za-z0-9_-][A-Za-z0-9._-]*$` and have at most 64 characters.
+
 ```
 anysub/
   sources.yaml
@@ -151,6 +154,8 @@ home:
   headers: {}
 ```
 
+Each source also has `updated`, the time of its last successful import (RFC 3339, UTC). The content of a source is stored decoded in `subscriptions/<name>`.
+
 ### 4.2. Scenario
 
 ```yaml
@@ -169,6 +174,8 @@ steps:
   - detour: { via: fast }
     where: "source=work"
 ```
+
+A template that does not belong to `target` is an error. `links` reads no templates.
 
 For Xray, `templates` takes `balancer` and `observatory` instead of `urltest`. A missing or empty `where` means all nodes. A step has exactly one action, an `override` exactly one key. Unknown YAML fields are an error. Paths are relative to the configuration directory.
 
@@ -198,7 +205,9 @@ laptop:
 
 The relation is many-to-many: one source may be part of several builds, one scenario may be used by several builds.
 
-`app` keeps the user's selection next to the build, not in the scenario: one scenario may be part of several builds. Together with the tag it stores server, port and source (for a group only the tag). The server here is the **original address from the subscription** (`NodeInfo.OriginServer`), not `server` after `resolve-dns`: the IP of a domain may differ from build to build, and comparing by IP would lose the selection. If after a subscription update the server, port and source do not match the node under this tag, `app` looks for a node by original address, port and source; if there is no unambiguous match, the selection is not passed and a warning is issued.
+`scenario` is optional; without it the build uses the built-in default scenario. `build add` stores `output` as an absolute path resolved against the current directory. A relative `output` written by hand is resolved against the configuration directory.
+
+`app` keeps the user's selection next to the build, not in the scenario: one scenario may be part of several builds. Together with the tag it stores server, port and source (for a group only the tag), as `selected: {tag, server, port, source}` in `builds.yaml`. The tag given with `--use` takes priority over the saved selection, and the saved selection over `use` of the scenario. The server here is the **original address from the subscription** (`NodeInfo.OriginServer`), not `server` after `resolve-dns`: the IP of a domain may differ from build to build, and comparing by IP would lose the selection. If after a subscription update the server, port and source do not match the node under this tag, `app` looks for a node by original address, port and source; if there is no unambiguous match, the selection is not passed and a warning is issued.
 
 To do this check, `app` first calls `Build` without `Use`, finds the needed tag in `Result.Nodes` and calls `Build` again with `Use`.
 
@@ -223,6 +232,8 @@ engines:
   sing-box: sing-box   # path to the binary; looked up in PATH by default
   xray: xray
 ```
+
+An engine path that is relative and contains a path separator is resolved against the configuration directory; a bare name is looked up in `PATH`.
 
 The `user_agent` of a source takes precedence over the common one.
 
@@ -451,7 +462,7 @@ Only `select`, `exclude` and `override` apply; urltest and detour steps are skip
 use: { tag: NL-1 }   # in the scenario, optional
 ```
 
-- `Request.Use` overrides `use` of the scenario.
+- `Request.Use` overrides `use` of the scenario. How a client chooses `Request.Use`: [section 4.3](#43-buildsyaml).
 - Applied after all steps. Any resulting node or urltest may be named.
 - If not set, nothing is added and no outbound is selected. There is no default selection.
 - If the tag does not exist, a warning is issued and nothing is added. An outbound of the base template cannot be named: its tag counts as not found.
@@ -602,7 +613,7 @@ The balancers are appended to those of the base template. A base template that a
 - `vless://UUID@host:port?...#tag`, parameters `security`, `sni`, `pbk`, `sid`, `spx`, `fp`, `alpn`, `flow`, `type`, `path`, `host`, `mode`, `extra`.
 - `ss://base64(method:password)@host:port?plugin=...#tag`.
 
-Values and the tag are percent-encoded, IPv6 is in square brackets.
+Values and the tag are percent-encoded, IPv6 is in square brackets. Absent fields are omitted. The Shadowsocks user info is URL-safe Base64 without padding.
 
 Tag encoding rules, required by the decoding order of section 6.1:
 
@@ -645,22 +656,33 @@ Full list of warnings:
 | A ready config written without the scenario, or a source skipped | 5 |
 | Config not validated: no engine for `target` | 10 |
 
-On any error the result file does not change. Write atomically: a temporary file in the same directory, then rename.
+On any error the result file does not change. Write atomically: a temporary file in the same directory, then rename. Result files have mode `0600`.
 
-Config validation (`validate`, enabled by default): before replacing the file, `app` calls `Engine.Validate` for the needed `target`. On desktop this is `sing-box check -c <tmp>` or `xray run -test -c <tmp>`, on Android `checkConfig` of libbox. If validation fails, it is an error carrying the output of the proxy core. If there is no engine for `target`, it is the warning "config not validated". Rules that sing-box or Xray already check are not duplicated in the utility.
+Config validation (`validate`, enabled by default): before replacing the file, `app` calls `Engine.Validate` for the needed `target`. On desktop this is `sing-box check -c <tmp>` or `xray run -test -c <tmp>`, on Android `checkConfig` of libbox. If validation fails, it is an error carrying the output of the proxy core. All output of a proxy core, in errors and in logs, is redacted: each secret value of the config the core runs is replaced with `***`. If there is no engine for `target`, it is the warning "config not validated". Rules that sing-box or Xray already check are not duplicated in the utility. `links` is never validated and gets no such warning.
 
 ## 11. CLI
 
 ```
-anysub source add|list|remove|update
-anysub scenario list|check <name>
-anysub build add|list|remove
-anysub build run <name> [--use TAG] [--dry-run] [--json]
-anysub generate --url URL ... --scenario NAME [--dry-run]   # without saving; sources are url1, url2, …
-anysub nodes <build>                                        # preview the nodes
-anysub run <build> [--no-build]                             # build and run, Ctrl+C stops
-anysub test <build> [--url URL] [--timeout 5s] [--json]     # latency of all outbounds
+anysub [--config-dir DIR] <command>
+anysub source add NAME URL [--user-agent UA] [--hwid ID] [--header "K: V"]...
+anysub source list
+anysub source remove NAME [--force]
+anysub source update (NAME | --all)
+anysub scenario list
+anysub scenario check NAME
+anysub build add NAME --source S [--source S]... [--scenario N] --output PATH [--no-validate]
+anysub build list
+anysub build remove NAME
+anysub build run NAME [--use TAG] [--dry-run] [--json]
+anysub generate --url URL [--url URL]... [--scenario N] [--output PATH] [--dry-run]
+anysub nodes BUILD                                         # preview the nodes
+anysub run BUILD [--no-build]                              # build and run, Ctrl+C stops
+anysub test BUILD [--url URL] [--timeout 5s] [--json]      # latency of all outbounds
 ```
+
+`generate` does not save the subscriptions. It writes to stdout; `--output PATH` writes a file instead. `--dry-run` ignores `--output`, prints to stdout and does not validate. A dry run never writes files and never saves a selection. `source list` never prints URLs, HWID or header values.
+
+`run` without `--no-build` does what `build run` does and starts the written config; with `--no-build` it starts the output file of the build as it is. The logs of the proxy core go to stderr. Ctrl+C ends `run` with exit code 0; a proxy core that exits by itself ends it with exit code 1. Outbounds that fail do not change the exit code of `test`: it is 0 if the test itself finished.
 
 The result goes to stdout, warnings to stderr. Exit code 0 on success (including with warnings), 1 on error.
 
@@ -682,7 +704,7 @@ type Session interface {
 }
 ```
 
-Desktop engines run an external binary, create the temporary config with mode `0600` and delete it, and terminate the child process when the client exits. `app` does not require an engine to be written in Go.
+Desktop engines run an external binary, create the temporary config with mode `0600` and delete it, and terminate the child process when the client exits. The working directory of the proxy core is the configuration directory if it exists, otherwise the current directory. `Start` returns when the process has started, and its `ctx` does not limit the life of the session. `Stop` asks the process to exit and kills it after 5 s. The output of the proxy core is redacted (section 10). `app` does not require an engine to be written in Go.
 
 A client declares its capabilities (the set of engines). They limit running and testing, but not generation: an Xray scenario cannot be run on Android, and the UI hides these actions. For `target: links` running and testing are unavailable.
 
@@ -690,24 +712,27 @@ A client declares its capabilities (the set of engines). They limit running and 
 
 **Every outbound of the resulting config** is tested: nodes, urltest groups and outbounds of the base template (`direct` and others). An outbound that cannot carry a request (for example `block`) gets an error as its result; this is normal.
 
-The input of the test is the finished config (`Result.Output`) and `target`, so exactly what will be run is checked, including templates and detour. `core/probe` does not use `Result.Nodes`.
+The input of the test is the finished config (`Result.Output`) and `target`, so exactly what will be run is checked, including templates and detour. `core/probe` does not use `Result.Nodes`. `test` generates the config in memory with the saved selection; it writes nothing and does not validate the full config.
 
 1. `core/probe` reads the config and returns the list of tags to test:
    - all elements of `outbounds`;
    - for Xray also all `routing.balancers` (this is how Xray represents urltest groups).
+
+   An outbound without a tag is tested under the name `untagged-<index>`, set in the probe config only. A repeated tag, or a balancer tag equal to an outbound tag, is an error. sing-box `endpoints` take part in dependencies but are not tested.
 2. `app` picks a free port for each tag.
 3. `core/probe` builds the probe config from the same config:
    - **kept**: `outbounds` (and in sing-box `endpoints`) unchanged, `log` settings, DNS servers, routing settings that are not rules (for example `route.final`, `route.default_domain_resolver`), in Xray `routing.balancers`, `observatory`, `burstObservatory`;
    - **replaced**: all inbounds, with one local inbound on `127.0.0.1` per tag (sing-box `mixed`, Xray `http`) tagged `probe-0`, `probe-1` and so on;
    - **replaced**: all routing rules, with one per inbound. sing-box: `{ "inbound": "probe-0", "outbound": "<tag>" }`. Xray: `{ "type": "field", "inboundTag": ["probe-0"], "outboundTag": "<tag>" }`; for a balancer `balancerTag` is used instead of `outboundTag`;
-   - **removed**: everything that may occupy ports or download data: `experimental`, `services`, `ntp`, `http_clients`, `route.default_http_client`, `route.rule_set`, `dns.rules`, in Xray `api`, `stats`, `metrics`.
-4. The client runs the probe config with its engine.
-5. Common code in `app` makes an HTTP request through each port (by default `https://www.gstatic.com/generate_204`, timeout 5 s, no more than 10 at once) and measures the whole time, including connection setup.
+   - **removed**: everything that may occupy ports or download data: `experimental`, `services`, `ntp`, `http_clients`, `route.default_http_client`, `route.rule_set`, `dns.rules`, in Xray `api`, `stats`, `metrics`;
+   - top-level keys not listed as replaced or removed are kept.
+4. The client runs the probe config with its engine. If the session ends before its ports accept connections, new ports are picked and it is started once more.
+5. Common code in `app` makes an HTTP request through each port (by default `https://www.gstatic.com/generate_204`, timeout 5 s, no more than 10 at once) and measures the whole time, including connection setup. A measurement succeeds on an HTTP status 200-299; redirects are not followed and environment proxies are ignored.
 6. The result for each tag: latency or error. The session is always stopped.
 
 For a group the latency is measured through the member selected at the moment of the request. Right after start a group may not have finished its own measurements yet.
 
-One bad outbound must not break the whole test. If the probe config fails validation, `app` splits the set of tags in half until it finds the culprit. Together with an excluded outbound, every outbound that depends on it (detour, `dialerProxy`, group members) is removed from the config; a group left without members is removed too. The culprit and its dependents get an error as their result. Other references to a removed tag are changed in the probe config only: `route.final` is deleted; a DNS server whose `detour` names the tag loses the `detour`; `default` of a group and `fallbackTag` of a balancer are deleted. The dependents are found by `core/probe` itself, because Xray accepts a `dialerProxy` that names a missing outbound. If the config fails validation even without the tested outbounds, the test ends with the error of the proxy core.
+One bad outbound must not break the whole test. If the probe config fails validation, `app` splits the set of tags in half until it finds the culprit. Together with an excluded outbound, every outbound that depends on it (detour, `dialerProxy`, Xray `proxySettings.tag`, group members) is removed from the config; a group left without members is removed too. The culprit and its dependents get an error as their result. Other references to a removed tag are changed in the probe config only: `route.final` is deleted; a DNS server whose `detour` names the tag loses the `detour`; `default` of a group and `fallbackTag` of a balancer are deleted. The dependents are found by `core/probe` itself, because Xray accepts a `dialerProxy` that names a missing outbound. If the config fails validation even without the tested outbounds, the test ends with the error of the proxy core.
 
 ### 12.3. facade
 
@@ -806,12 +831,11 @@ Without any template and `use`, the config holds only what comes from the subscr
 ## 14. Implementation order
 
 1. `core`: model, vless and Shadowsocks parsers, selector, deduplication, compatibility, urltest, override, detour, `use`, sing-box export.
-2. `app` and `adapters`: storage, subscription import, builds; CLI.
-3. Xray and links export.
-4. `engines`: validation and running; latency test in the CLI.
-5. Android prototype: one `.aar` from `facade` and `libbox`, running VLESS through `VpnService`, latency measurement. If it does not work, stop and discuss with the author.
-6. Desktop UI on Wails v3.
-7. Android client.
+2. `app` and `adapters`: storage, subscription import, builds; CLI. Xray and links export.
+3. `engines`: validation and running; latency test in the CLI.
+4. Android prototype: one `.aar` from `facade` and `libbox`, running VLESS through `VpnService`, latency measurement. If it does not work, stop and discuss with the author.
+5. Desktop UI on Wails v3.
+6. Android client.
 
 ## 15. Instructions for the implementer
 

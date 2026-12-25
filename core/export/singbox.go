@@ -1,12 +1,11 @@
 package export
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 
+	"anysub/core/internal/jsonobj"
 	"anysub/core/model"
 )
 
@@ -39,7 +38,7 @@ func (t *Templates) SingBox(nodes []*model.Node, selected *model.Node) ([]byte, 
 			return nil, err
 		}
 	}
-	return encode(config)
+	return jsonobj.Encode(config)
 }
 
 // singBoxGroup renders a urltest group: the template, the params of the group,
@@ -69,17 +68,4 @@ func singBoxGroup(node *model.Node, template map[string]any) (map[string]any, er
 	}
 	group["outbounds"] = members
 	return group, nil
-}
-
-// encode writes a config with sorted keys, two-space indentation and one
-// trailing newline.
-func encode(config map[string]any) ([]byte, error) {
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(config); err != nil {
-		return nil, fmt.Errorf("encode config: %w", err)
-	}
-	return buffer.Bytes(), nil
 }

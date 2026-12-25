@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"anysub/core/export"
 	"anysub/core/model"
@@ -11,7 +10,7 @@ import (
 	"anysub/core/pipeline"
 )
 
-// Build turns the subscriptions of a request into a config. The result holds
+// Build turns the subscriptions of a request into a config or a list of links. The result holds
 // the collected warnings also together with an error; Output and Nodes are
 // then empty.
 //
@@ -37,7 +36,7 @@ func Build(ctx context.Context, req Request) (Result, error) {
 		if options.Reserved, err = templates.BaseTags(); err != nil {
 			return result, err
 		}
-		if options.GroupTag, err = templates.GroupTag(); err != nil {
+		if options.GroupTag, err = templates.GroupTag(req.Scenario.Target); err != nil {
 			return result, err
 		}
 	}
@@ -58,16 +57,35 @@ func Build(ctx context.Context, req Request) (Result, error) {
 		return result, err
 	}
 
-	if req.Scenario.Target != TargetSingBox {
-		return result, fmt.Errorf("target %q is not implemented", req.Scenario.Target)
-	}
-	data, err := templates.SingBox(output.Nodes, output.Selected)
+	data, warnings, err := render(req.Scenario.Target, templates, output)
+	result.Warnings = append(result.Warnings, warnings...)
 	if err != nil {
 		return result, err
 	}
 	result.Output = data
 	result.Nodes = describe(output.Nodes, output.Selected)
 	return result, nil
+}
+
+// render writes the output of the target. Templates are nil for links.
+func render(target Target, templates *export.Templates, output pipeline.Output) ([]byte, []Warning, error) {
+	switch target {
+	case TargetSingBox:
+		data, err := templates.SingBox(output.Nodes, output.Selected)
+		return data, nil, err
+	case TargetXray:
+		return templates.Xray(output.Nodes, output.Selected)
+	default:
+		// Compile accepts no other target than links here.
+		data, err := export.Links(output.Nodes)
+		return data, nil, err
+	}
+}
+
+// Check validates a scenario and compiles all its expressions.
+func Check(s Scenario) error {
+	_, err := pipeline.Compile(s)
+	return err
 }
 
 // describe lists nodes and groups without their secrets.

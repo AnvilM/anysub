@@ -12,7 +12,7 @@ import (
 // decodeTag decodes the fragment of a link: Base64 if it looks like it,
 // otherwise percent-encoding, otherwise the text as is.
 func decodeTag(fragment string) string {
-	if decoded, ok := decodeBase64Tag(fragment); ok {
+	if decoded, ok := DecodeBase64Tag(fragment); ok {
 		return decoded
 	}
 	if hasPercentEscape(fragment) {
@@ -23,9 +23,10 @@ func decodeTag(fragment string) string {
 	return fragment
 }
 
-// decodeBase64Tag decodes s if it is canonical standard Base64 of mostly
-// printable text.
-func decodeBase64Tag(s string) (string, bool) {
+// DecodeBase64Tag decodes s if it is canonical standard Base64 of mostly
+// printable text. A link exporter uses it to keep a tag from being taken for
+// Base64.
+func DecodeBase64Tag(s string) (string, bool) {
 	if s == "" || len(s)%4 != 0 {
 		return "", false
 	}

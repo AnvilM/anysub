@@ -14,8 +14,8 @@ Turns decoded subscriptions, a scenario and templates into a config or links, an
 - Does not own: files, network, YAML, processes, printing, anything remembered between calls.
 
 ## Interfaces
-- `Build(ctx, Request) (Result, error)`: [spec 3.1](../docs/spec.md#31-core-api).
-- Probe: [spec 12.2](../docs/spec.md#122-latency-test).
+- `Build(ctx, Request) (Result, error)` and `Check(Scenario) error`: [spec 3.1](../docs/spec.md#31-core-api).
+- Probe (`core/probe`): the tags to test, the probe config and the exclusion of outbounds: [spec 12.2](../docs/spec.md#122-latency-test).
 - Formats and compatibility limits: [spec 9](../docs/spec.md#9-export).
 
 ## Dependencies
@@ -41,12 +41,15 @@ Turns decoded subscriptions, a scenario and templates into a config or links, an
 - Broken or unsupported link -> warning, the line is skipped.
 - Duplicate node or node the target refuses -> warning, the node is dropped.
 - `Build` returns the warnings also together with an error; output and nodes are then empty.
-- `xray` or `links` target -> `Build` ends with "not implemented".
+- Xray member tag that is a prefix of a tag outside its group -> warning.
+- `use` or a group that conflicts with an inbound or `observatory` of the base template -> error.
 - Invalid template, `resolve-dns` without a resolver, cancelled context -> error.
 - urltest or detour step with `links` -> warning, the step is skipped.
 - No nodes, a step matching nothing, unknown property or action -> error.
 - `use` names no outbound -> warning, no inbound or rule is added.
 - DNS failure in `resolve-dns` -> warning, the domain stays.
+- Probe: a repeated tag, a balancer without a tag or a part of the config with a wrong JSON type -> error.
+- Probe: a reference to a missing outbound -> ignored, the proxy core judges it.
 
 ## Code map
 - `build.go`: `Build`, the order of the whole generation.
@@ -85,7 +88,16 @@ Turns decoded subscriptions, a scenario and templates into a config or links, an
 - `export/singbox.go`: groups and the assembly of a sing-box config.
 - `export/singbox_node.go`: sing-box outbounds of nodes.
 - `export/singbox_use.go`: the inbound and rule of `use`.
-- `probe/doc.go`: latency probe config, a stub.
+- `export/xray.go`: balancers, the observatory and the assembly of an Xray config.
+- `export/xray_node.go`: Xray outbounds of nodes.
+- `export/xray_use.go`: the inbound and rule of `use` for Xray.
+- `export/links.go`: the list of links.
+- `probe/doc.go`: package description.
+- `probe/config.go`: the entries of a finished config and their dependencies.
+- `probe/tags.go`: the tags to test, in dependency and in config order.
+- `probe/build.go`: the probe config.
+- `probe/prune.go`: exclusion of outbounds with their dependents.
+- `internal/jsonobj/jsonobj.go`: decoding and encoding of JSON configs.
 
 ## Topics
 - none

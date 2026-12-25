@@ -1,7 +1,7 @@
 ---
 component: adapters
 id: ADP
-status: skeleton
+status: active
 covers: [adapters/**]
 ---
 # adapters
@@ -19,7 +19,7 @@ Implementations of the `app` ports: YAML storage, HTTP download, DNS resolving.
 - Download: [spec 5](../docs/spec.md#5-subscriptions-import-and-update-app--adapters).
 
 ## Dependencies
-- Imports: `app`, `core`. A YAML library is the first expected third-party dependency.
+- Imports: `app`, `core`. `storeyaml` also imports `go.yaml.in/yaml/v3` (ADR-0010).
 - Imported by: clients.
 
 ## Invariants
@@ -30,11 +30,20 @@ Implementations of the `app` ports: YAML storage, HTTP download, DNS resolving.
 
 ## Failure behavior
 - HTTP error, timeout or oversized answer -> the import fails and nothing is stored.
+- Invalid YAML, unknown field or second document -> error naming only the file and line.
+- Missing configuration file -> empty list or default settings.
+- No DNS over HTTPS endpoint answers -> error.
 
 ## Code map
-- `storeyaml/doc.go`: YAML files of the config directory.
-- `httpfetch/doc.go`: subscription download.
-- `dns/doc.go`: resolver.
+- `storeyaml/store.go`: the store, templates and strict YAML decoding.
+- `storeyaml/settings.go`: settings and their defaults.
+- `storeyaml/sources.go`: the list of sources.
+- `storeyaml/builds.go`: the list of builds.
+- `storeyaml/scenario.go`: scenario files.
+- `storeyaml/content.go`: stored subscription content.
+- `storeyaml/write.go`: atomic writes.
+- `httpfetch/fetch.go`: subscription download.
+- `dns/doh.go`: DNS over HTTPS resolver.
 
 ## Topics
 - none
