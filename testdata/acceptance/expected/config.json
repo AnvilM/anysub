@@ -1,0 +1,64 @@
+{
+  "inbounds": [
+    {
+      "type": "mixed",
+      "tag": "mixed-in",
+      "listen": "127.0.0.1",
+      "listen_port": 2080
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "direct"
+    },
+    {
+      "type": "vless",
+      "tag": "NL-1",
+      "server": "nl.example.com",
+      "server_port": 443,
+      "uuid": "11111111-1111-1111-1111-111111111111",
+      "flow": "xtls-rprx-vision",
+      "tls": {
+        "enabled": true,
+        "server_name": "www.example.org",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        },
+        "reality": {
+          "enabled": true,
+          "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "short_id": "0123abcd"
+        }
+      }
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "DE-1",
+      "server": "de.example.com",
+      "server_port": 8388,
+      "method": "aes-256-gcm",
+      "password": "secret"
+    },
+    {
+      "type": "urltest",
+      "tag": "auto",
+      "outbounds": [
+        "NL-1",
+        "DE-1"
+      ],
+      "url": "https://www.gstatic.com/generate_204",
+      "interval": "3m"
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "inbound": "mixed-in",
+        "outbound": "auto"
+      }
+    ],
+    "final": "direct"
+  }
+}

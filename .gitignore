@@ -1,0 +1,7 @@
+/configgen
+*.exe
+*.test
+*.out
+*.aar
+tmp/
+__pycache__/

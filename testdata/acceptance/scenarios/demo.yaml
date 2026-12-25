@@ -1,0 +1,4 @@
+target: sing-box
+templates: { base: templates/singbox/base.json, urltest: templates/singbox/urltest.json }
+steps:
+  - urltest: { tag: auto }
