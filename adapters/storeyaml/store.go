@@ -35,15 +35,6 @@ func (s *Store) resolve(path string) string {
 	return filepath.Join(s.dir, path)
 }
 
-// Template reads a template file.
-func (s *Store) Template(path string) ([]byte, error) {
-	data, err := os.ReadFile(s.resolve(path))
-	if err != nil {
-		return nil, fmt.Errorf("read template: %w", err)
-	}
-	return data, nil
-}
-
 // readYAML decodes a file of the directory into a value. A missing or empty
 // file leaves the value as it is.
 func (s *Store) readYAML(name string, into any) error {

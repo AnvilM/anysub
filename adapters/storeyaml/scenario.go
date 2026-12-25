@@ -81,17 +81,65 @@ func (s *Store) Scenarios() ([]string, error) {
 
 // Scenario reads scenarios/<name>.yaml.
 func (s *Store) Scenario(name string) (app.ScenarioFile, error) {
-	var result app.ScenarioFile
-	if err := app.CheckName(name); err != nil {
-		return result, fmt.Errorf("scenario: %w", err)
+	data, err := s.ScenarioData(name)
+	if err != nil {
+		return app.ScenarioFile{}, err
 	}
-	display := scenariosDir + "/" + name + scenarioExt
-	data, err := os.ReadFile(filepath.Join(s.dir, scenariosDir, name+scenarioExt))
+	return s.ParseScenario(name, data)
+}
+
+// scenarioName is the file of a scenario, relative to the configuration
+// directory.
+func scenarioName(name string) (string, error) {
+	if err := app.CheckName(name); err != nil {
+		return "", fmt.Errorf("scenario: %w", err)
+	}
+	return scenariosDir + "/" + name + scenarioExt, nil
+}
+
+// ScenarioData reads the text of a scenario.
+func (s *Store) ScenarioData(name string) ([]byte, error) {
+	file, err := scenarioName(name)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(filepath.Join(s.dir, file))
 	if errors.Is(err, fs.ErrNotExist) {
-		return result, fmt.Errorf("scenario %q does not exist", name)
+		return nil, fmt.Errorf("scenario %q does not exist", name)
 	}
 	if err != nil {
-		return result, fmt.Errorf("read %s: %w", display, err)
+		return nil, fmt.Errorf("read %s: %w", file, err)
+	}
+	return data, nil
+}
+
+// SaveScenarioData replaces the text of a scenario.
+func (s *Store) SaveScenarioData(name string, data []byte) error {
+	file, err := scenarioName(name)
+	if err != nil {
+		return err
+	}
+	return s.writeInDir(file, data)
+}
+
+// DeleteScenario removes a scenario file.
+func (s *Store) DeleteScenario(name string) error {
+	file, err := scenarioName(name)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(s.dir, file)); err != nil {
+		return fmt.Errorf("delete %s: %w", file, err)
+	}
+	return nil
+}
+
+// ParseScenario decodes the text of a scenario.
+func (s *Store) ParseScenario(name string, data []byte) (app.ScenarioFile, error) {
+	var result app.ScenarioFile
+	display := "scenario"
+	if name != "" {
+		display = scenariosDir + "/" + name + scenarioExt
 	}
 	var file scenarioFile
 	if err := decodeYAML(display, data, &file); err != nil {

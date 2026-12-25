@@ -15,12 +15,13 @@ Implementations of the `app` ports: YAML storage, HTTP download, DNS resolving.
 
 ## Interfaces
 - Storage: [spec 4](../docs/spec.md#4-storage).
+- `DesktopPrefs`, outside the `app` ports: [spec 4.5](../docs/spec.md#45-desktopyaml).
 - DNS over HTTPS request format: [spec 4.4](../docs/spec.md#44-settingsyaml).
 - Download: [spec 5](../docs/spec.md#5-subscriptions-import-and-update-app--adapters).
 
 ## Dependencies
 - Imports: `app`, `core`. `storeyaml` also imports `go.yaml.in/yaml/v3` (ADR-0010).
-- Imported by: clients.
+- Imported by: `wiring`, `clients/desktop`.
 
 ## Invariants
 - ADP-1: unknown YAML fields are an error.
@@ -32,10 +33,14 @@ Implementations of the `app` ports: YAML storage, HTTP download, DNS resolving.
 - HTTP error, timeout or oversized answer -> the import fails and nothing is stored.
 - Invalid YAML, unknown field or second document -> error naming only the file and line.
 - Missing configuration file -> empty list or default settings.
+- A template path outside `templates/` is saved or deleted -> error.
+- A value of `desktop.yaml` that the client cannot use -> error.
 - No DNS over HTTPS endpoint answers -> error.
 
 ## Code map
-- `storeyaml/store.go`: the store, templates and strict YAML decoding.
+- `storeyaml/store.go`: the store and strict YAML decoding.
+- `storeyaml/templates.go`: template files.
+- `storeyaml/desktop.go`: preferences of the desktop client.
 - `storeyaml/settings.go`: settings and their defaults.
 - `storeyaml/sources.go`: the list of sources.
 - `storeyaml/builds.go`: the list of builds.

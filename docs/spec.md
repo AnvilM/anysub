@@ -50,8 +50,9 @@ app/                use cases and interfaces (ports); imports only core
 adapters/           store-yaml, http, dns
 engines/            exec-singbox, exec-xray (desktop)
 facade/             stable API for non-Go clients
+clients/internal/wiring/   ports and engines shared by the Go clients
 clients/cli/        Go → app
-clients/desktop/    Wails → app
+clients/desktop/    Wails → app; separate Go module
 clients/android/    Kotlin → facade; also holds the Go build module (facade + libbox)
 ```
 
@@ -137,6 +138,7 @@ anysub/
   sources.yaml
   builds.yaml
   settings.yaml
+  desktop.yaml     preferences of the desktop client
   subscriptions/   stored content of the sources
   scenarios/<name>.yaml
   templates/...
@@ -238,6 +240,19 @@ An engine path that is relative and contains a path separator is resolved agains
 The `user_agent` of a source takes precedence over the common one.
 
 Each `dns.doh` entry is a JSON API endpoint. It is queried with `GET <endpoint>?name=<host>&type=A` (or `AAAA`) and the header `Accept: application/dns-json`. The endpoints are tried in order until one answers.
+
+### 4.5. desktop.yaml
+
+Written by the desktop client only. The file and each of its fields are optional.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `theme` | `system` | `system`, `light` or `dark` |
+| `build` | not set | the build chosen last |
+| `close_to_tray` | `false` | keep running in the tray when the window is closed |
+| `test_url` | not set | URL of the latency test; not set means the default of section 12.2 |
+| `test_timeout` | `5s` | time limit of one latency request |
+| `tun_confirmed` | `false` | the notice about TUN was accepted |
 
 ## 5. Subscriptions: import and update (app + adapters)
 
@@ -742,7 +757,12 @@ Operations: setting the data directory; CRUD of sources, scenarios and builds; i
 
 ### 12.4. Desktop UI (Wails v3)
 
-Screens and UI behavior are designed later. The UI uses the same `app` and the same YAML files as the CLI.
+A single window with the screens Home (current build, start and stop, outbounds, selection, latency), Sources, Builds, Scenarios, Logs and Settings. The UI uses the same `app` and the same YAML files as the CLI; `--config-dir` overrides the directory. Only one instance of the application runs.
+
+- At most one proxy session and one latency test exist at a time. Selecting an outbound while the build runs restarts the core. No proxy core outlives the application.
+- Scenarios and templates are edited as text. A new scenario starts from one of: local proxy for sing-box, local proxy for Xray (both on `127.0.0.1:2080`), link list, empty sing-box.
+- A build without an output gets `results/<name>.json` of the configuration directory, `.txt` for links.
+- TUN needs rights. Windows: the application offers to restart itself as administrator. Linux: it never runs as root; after a failed start it shows the `setcap` command for the binary. macOS: it explains that TUN needs a start with administrator rights from a terminal.
 
 Managing the system proxy is a separate later stage. The TUN inbound comes from `use` (section 8.5) or from the user's template.
 
@@ -833,8 +853,8 @@ Without any template and `use`, the config holds only what comes from the subscr
 1. `core`: model, vless and Shadowsocks parsers, selector, deduplication, compatibility, urltest, override, detour, `use`, sing-box export.
 2. `app` and `adapters`: storage, subscription import, builds; CLI. Xray and links export.
 3. `engines`: validation and running; latency test in the CLI.
-4. Android prototype: one `.aar` from `facade` and `libbox`, running VLESS through `VpnService`, latency measurement. If it does not work, stop and discuss with the author.
-5. Desktop UI on Wails v3.
+4. Desktop UI on Wails v3.
+5. Android prototype: one `.aar` from `facade` and `libbox`, running VLESS through `VpnService`, latency measurement. If it does not work, stop and discuss with the author.
 6. Android client.
 
 ## 15. Instructions for the implementer

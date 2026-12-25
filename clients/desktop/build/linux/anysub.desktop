@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=anysub
+Exec=anysub
+Icon=anysub
+Categories=Network;
+Terminal=false
+Keywords=wails
+Version=1.0
+StartupNotify=false

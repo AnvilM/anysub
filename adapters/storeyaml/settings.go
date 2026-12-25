@@ -28,13 +28,9 @@ type settingsFile struct {
 	} `yaml:"engines"`
 }
 
-// Settings reads settings.yaml and applies the default of every absent field.
-func (s *Store) Settings() (app.Settings, error) {
-	var file settingsFile
-	if err := s.readYAML(settingsName, &file); err != nil {
-		return app.Settings{}, err
-	}
-	settings := app.Settings{
+// defaultSettings are the values of the absent fields.
+func defaultSettings() app.Settings {
+	return app.Settings{
 		HTTP: app.HTTPSettings{
 			Timeout:         10 * time.Second,
 			UserAgent:       "anysub/0.1",
@@ -47,15 +43,15 @@ func (s *Store) Settings() (app.Settings, error) {
 		},
 		Engines: app.EngineSettings{SingBox: "sing-box", Xray: "xray"},
 	}
-	if err := setDuration(&settings.HTTP.Timeout, "http.timeout", file.HTTP.Timeout); err != nil {
+}
+
+// Settings reads settings.yaml, applies the default of every absent field and
+// resolves the engine paths.
+func (s *Store) Settings() (app.Settings, error) {
+	settings, err := s.EditableSettings()
+	if err != nil {
 		return app.Settings{}, err
 	}
-	if err := setDuration(&settings.DNS.Timeout, "dns.timeout", file.DNS.Timeout); err != nil {
-		return app.Settings{}, err
-	}
-	setText(&settings.HTTP.UserAgent, file.HTTP.UserAgent)
-	setText(&settings.Engines.SingBox, file.Engines.SingBox)
-	setText(&settings.Engines.Xray, file.Engines.Xray)
 	for _, path := range []*string{&settings.Engines.SingBox, &settings.Engines.Xray} {
 		resolved, err := s.enginePath(*path)
 		if err != nil {
@@ -63,6 +59,26 @@ func (s *Store) Settings() (app.Settings, error) {
 		}
 		*path = resolved
 	}
+	return settings, nil
+}
+
+// EditableSettings reads settings.yaml and applies the default of every absent
+// field.
+func (s *Store) EditableSettings() (app.Settings, error) {
+	var file settingsFile
+	if err := s.readYAML(settingsName, &file); err != nil {
+		return app.Settings{}, err
+	}
+	settings := defaultSettings()
+	if err := setDuration(&settings.HTTP.Timeout, settingsName, "http.timeout", file.HTTP.Timeout); err != nil {
+		return app.Settings{}, err
+	}
+	if err := setDuration(&settings.DNS.Timeout, settingsName, "dns.timeout", file.DNS.Timeout); err != nil {
+		return app.Settings{}, err
+	}
+	setText(&settings.HTTP.UserAgent, file.HTTP.UserAgent)
+	setText(&settings.Engines.SingBox, file.Engines.SingBox)
+	setText(&settings.Engines.Xray, file.Engines.Xray)
 	if file.HTTP.FollowRedirects != nil {
 		settings.HTTP.FollowRedirects = *file.HTTP.FollowRedirects
 	}
@@ -73,6 +89,20 @@ func (s *Store) Settings() (app.Settings, error) {
 		settings.DNS.DoH = file.DNS.DoH
 	}
 	return settings, nil
+}
+
+// SaveSettings replaces settings.yaml.
+func (s *Store) SaveSettings(settings app.Settings) error {
+	var file settingsFile
+	file.HTTP.Timeout = settings.HTTP.Timeout.String()
+	file.HTTP.UserAgent = settings.HTTP.UserAgent
+	file.HTTP.FollowRedirects = &settings.HTTP.FollowRedirects
+	file.HTTP.Gzip = &settings.HTTP.Gzip
+	file.DNS.Timeout = settings.DNS.Timeout.String()
+	file.DNS.DoH = settings.DNS.DoH
+	file.Engines.SingBox = settings.Engines.SingBox
+	file.Engines.Xray = settings.Engines.Xray
+	return s.writeYAML(settingsName, file)
 }
 
 // enginePath makes a relative path with a separator absolute, resolved against
@@ -90,13 +120,13 @@ func setText(into *string, value string) {
 	}
 }
 
-func setDuration(into *time.Duration, field, value string) error {
+func setDuration(into *time.Duration, file, field, value string) error {
 	if value == "" {
 		return nil
 	}
 	duration, err := time.ParseDuration(value)
 	if err != nil || duration <= 0 {
-		return fmt.Errorf("%s: %s is not a positive duration", settingsName, field)
+		return fmt.Errorf("%s: %s is not a positive duration", file, field)
 	}
 	*into = duration
 	return nil

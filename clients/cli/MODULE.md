@@ -10,14 +10,14 @@ covers: [clients/cli/**]
 The `anysub` command.
 
 ## Boundaries
-- Owns: arguments, output, exit codes, choice of adapters and engines.
+- Owns: arguments, output, exit codes.
 - Does not own: any generation or storage logic.
 
 ## Interfaces
 - Commands: [spec 11](../../docs/spec.md#11-cli).
 
 ## Dependencies
-- Imports: `app`, `core`, `adapters`, `engines` (a separate module, ADR-0008).
+- Imports: `app`, `core`, `wiring`. `engines`, a separate module, is linked through `wiring` (ADR-0008).
 - Imported by: none.
 
 ## Invariants
@@ -32,7 +32,7 @@ The `anysub` command.
 - Interrupt, termination or hangup signal -> the context is cancelled.
 
 ## Code map
-- `main.go`: entry point, dispatch and wiring.
+- `main.go`: entry point and dispatch.
 - `flags.go`: flag parsing and usage errors.
 - `print.go`: usage, warnings and errors.
 - `source.go`: source commands.

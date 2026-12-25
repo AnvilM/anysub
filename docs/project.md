@@ -4,9 +4,9 @@ What the program does is in [spec.md](spec.md). This file holds the order of wor
 
 ## Status
 
-- Done: step 1, [Core](#core); step 2, [App, CLI, Xray and links](#app-cli-xray-and-links); step 3, [Engines and latency test](#engines-and-latency-test).
+- Done: step 1, [Core](#core); step 2, [App, CLI, Xray and links](#app-cli-xray-and-links); step 3, [Engines and latency test](#engines-and-latency-test); step 4, [Desktop UI](#desktop-ui).
 - Versions and formats are settled: [README.md](../README.md#versions).
-- Current step: step 4, [Android prototype](#android-prototype).
+- Current step: step 5, [Android prototype](#android-prototype).
 
 ## How a step is done
 
@@ -80,25 +80,38 @@ Status: done.
   - one deliberately broken node gets its own error, its dependents too, and the others are measured;
   - no UUID, password or key appears in logs or errors.
 
+### Desktop UI
+
+Scope: Wails v3 client over `app` with the same YAML files. Spec sections [4.5](spec.md#45-desktopyaml), [12.4](spec.md#124-desktop-ui-wails-v3).
+
+#### Step 4
+
+Status: done.
+
+- `clients/internal/wiring` shared by the Go clients; `clients/desktop` as a separate module.
+- `app` and `adapters`: editing of sources, builds, scenarios, templates and settings; progress of the latency test; desktop preferences.
+- Screens: Home, Sources, Builds, Scenarios, Logs, Settings; onboarding; tray; rights for TUN.
+- Owner check:
+  - `go mod tidy` in the root and in `clients/desktop`, then `wails3 build`; the CLI still builds;
+  - from an empty configuration directory the onboarding leads to a working proxy on `127.0.0.1:2080`;
+  - add, edit, update and remove a source; a wrong URL changes nothing;
+  - the CLI and the application see the same sources, builds and selection;
+  - start, stop, select an outbound, test, cancel a test; a broken template fails with the output of the core;
+  - TUN on each system behaves as described for it;
+  - quit, window close, tray quit and a termination signal leave no core process;
+  - no secret appears in logs, errors or the Logs screen;
+  - light and dark themes; full keyboard use.
+
 ### Android prototype
 
 Scope: one `.aar` from `facade` and `libbox`, a VLESS run through `VpnService`, a latency measurement.
 
-#### Step 4
+#### Step 5
 
 - `facade` with gomobile-compatible types only; the Android build module; one `bind` call with `libbox` of the pinned sing-box version.
 - A minimal Kotlin application: `VpnService`, `openTun`, `protect`, latency.
 - Needs from the owner: a device and a working server.
-- If the owner finds that it does not work on a device, stop and discuss. No UI work starts before this check.
-
-### Desktop UI
-
-Scope: Wails v3 client.
-
-#### Step 5
-
-- Screens are designed with the owner first; then the client over `app` with the same YAML files.
-- Check the release state of Wails v3 and record the version in README.md.
+- If the owner finds that it does not work on a device, stop and discuss.
 
 ### Android client
 
@@ -114,7 +127,6 @@ Scope: Kotlin Compose client over `facade`.
 | Component | Path | ID | Milestone |
 |---|---|---|---|
 | facade | facade | FCD | Android prototype |
-| desktop | clients/desktop | DSK | Desktop UI |
 | android | clients/android | AND | Android prototype |
 
 ## Open questions
@@ -122,4 +134,3 @@ Scope: Kotlin Compose client over `facade`.
 To be settled during the milestone named; report the answer to the owner.
 
 - Android prototype: the build method and build tags of `libbox` for the pinned sing-box version.
-- Desktop UI: the Wails v3 version.

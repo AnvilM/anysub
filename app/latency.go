@@ -22,6 +22,10 @@ const (
 type TestOptions struct {
 	URL     string        // empty = https://www.gstatic.com/generate_204
 	Timeout time.Duration // zero = 5s
+	// OnResult, if set, is called once per outbound: for a refused one as soon
+	// as it is known, for a measured one as its request ends. The calls may be
+	// concurrent.
+	OnResult func(TestResult)
 }
 
 // TestResult is the latency of one outbound, or why there is none.
@@ -92,6 +96,18 @@ func testConfig(ctx context.Context, engine Engine, config []byte, opts TestOpti
 		return nil, err
 	}
 
+	order, err := probe.ConfigOrder(engine.Target(), config)
+	if err != nil {
+		return nil, err
+	}
+	if opts.OnResult != nil {
+		for _, tag := range order {
+			if reason := refused[tag]; reason != nil {
+				opts.OnResult(TestResult{Tag: tag, Err: reason})
+			}
+		}
+	}
+
 	remaining := t.remaining(excluded)
 	measured := map[string]Measurement{}
 	if len(remaining) > 0 {
@@ -104,10 +120,6 @@ func testConfig(ctx context.Context, engine Engine, config []byte, opts TestOpti
 		}
 	}
 
-	order, err := probe.ConfigOrder(engine.Target(), config)
-	if err != nil {
-		return nil, err
-	}
 	results := make([]TestResult, 0, len(order))
 	for _, tag := range order {
 		result := TestResult{Tag: tag, Err: refused[tag]}
@@ -274,6 +286,15 @@ func (t *latencyTest) session(ctx context.Context, excluded, remaining []string,
 	if err := waitReady(ctx, session, ports); err != nil {
 		return nil, err
 	}
-	measurements = Measure(ctx, ports, opts.URL, opts.Timeout)
+	var done func(int, Measurement)
+	if opts.OnResult != nil {
+		done = func(i int, m Measurement) {
+			// A cancelled request says nothing about its outbound.
+			if ctx.Err() == nil {
+				opts.OnResult(TestResult{Tag: remaining[i], Latency: m.Latency, Err: m.Err})
+			}
+		}
+	}
+	measurements = Measure(ctx, ports, opts.URL, opts.Timeout, done)
 	return measurements, ctx.Err()
 }

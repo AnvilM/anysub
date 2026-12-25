@@ -24,10 +24,55 @@ func (a *App) AddBuild(name string, build BuildSpec) error {
 	if _, exists := builds[name]; exists {
 		return fmt.Errorf("build %q already exists", name)
 	}
+	if err := a.checkBuild(build); err != nil {
+		return err
+	}
+	if builds == nil {
+		builds = map[string]BuildSpec{}
+	}
+	builds[name] = build
+	return a.Store.SaveBuilds(builds)
+}
+
+// UpdateBuild replaces a stored build, with the checks of AddBuild. The saved
+// selection is kept unless the scenario changes.
+func (a *App) UpdateBuild(name string, build BuildSpec) error {
+	builds, stored, err := a.build(name)
+	if err != nil {
+		return err
+	}
+	if err := a.checkBuild(build); err != nil {
+		return err
+	}
+	build.Selected = stored.Selected
+	if build.Scenario != stored.Scenario {
+		build.Selected = nil
+	}
+	builds[name] = build
+	return a.Store.SaveBuilds(builds)
+}
+
+// ClearSelection removes the saved selection of a build.
+func (a *App) ClearSelection(name string) error {
+	builds, build, err := a.build(name)
+	if err != nil {
+		return err
+	}
+	build.Selected = nil
+	builds[name] = build
+	return a.Store.SaveBuilds(builds)
+}
+
+// checkBuild requires existing sources, an existing scenario if one is named
+// and an output.
+func (a *App) checkBuild(build BuildSpec) error {
 	if err := a.checkSources(build.Sources); err != nil {
 		return err
 	}
 	if build.Scenario != "" {
+		if err := CheckName(build.Scenario); err != nil {
+			return fmt.Errorf("scenario of the build: %w", err)
+		}
 		if _, err := a.Store.Scenario(build.Scenario); err != nil {
 			return err
 		}
@@ -35,11 +80,7 @@ func (a *App) AddBuild(name string, build BuildSpec) error {
 	if build.Output == "" {
 		return errors.New("a build needs an output")
 	}
-	if builds == nil {
-		builds = map[string]BuildSpec{}
-	}
-	builds[name] = build
-	return a.Store.SaveBuilds(builds)
+	return nil
 }
 
 // checkSources requires existing sources, at least one and each once.

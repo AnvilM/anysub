@@ -10,6 +10,17 @@ The command manages sources, scenarios and builds, generates sing-box configs, X
 go build -o anysub ./clients/cli
 ```
 
+## Desktop client
+
+Prerequisites: Go and Node.js, the `wails3` command of Wails v3.2.0, GTK4 and WebKitGTK 6.0 on Linux, WebView2 on Windows.
+
+```sh
+cd clients/desktop
+wails3 build
+```
+
+The binary is written to `clients/desktop/bin/`. It takes `--config-dir`, like the CLI.
+
 ## Quick start
 
 ```sh
@@ -42,6 +53,7 @@ Without the binary of a target a build succeeds with a warning that the config i
 | Go | 1.27 | all modules |
 | sing-box | 1.14.11 | export formats, desktop engine, `libbox` on Android |
 | Xray | 26.12.22 | export formats, desktop engine |
+| Wails | 3.2.0 | desktop client |
 
 [docs/spec.md](docs/spec.md#9-export) describes the config formats of exactly these versions. How to change a version: [spec section 15](docs/spec.md#15-instructions-for-the-implementer).
 

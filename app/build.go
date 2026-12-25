@@ -81,30 +81,35 @@ func (j *job) setContents(contents []sourceContent, total int) error {
 
 // loadBuild loads the scenario, the templates and the stored content of the
 // sources of a build. The job is returned also with an error, for its warnings.
-//
-// INV APP-2: only stored content is used; nothing is downloaded.
 func (a *App) loadBuild(build BuildSpec) (*job, error) {
 	j := &job{resolver: cached(a.Resolver)}
 	var err error
 	if j.scenario, j.templates, err = a.loadScenario(build.Scenario); err != nil {
 		return j, err
 	}
+	return j, a.loadSources(j, build.Sources)
+}
+
+// loadSources adds the stored content of the sources to the job.
+//
+// INV APP-2: only stored content is used; nothing is downloaded.
+func (a *App) loadSources(j *job, names []string) error {
 	sources, err := a.Store.Sources()
 	if err != nil {
-		return j, err
+		return err
 	}
 	var contents []sourceContent
-	for _, name := range build.Sources {
+	for _, name := range names {
 		if _, exists := sources[name]; !exists {
 			// The name comes from a hand-written file and may be a secret.
 			if err := CheckName(name); err != nil {
-				return j, fmt.Errorf("source of the build: %w", err)
+				return fmt.Errorf("source of the build: %w", err)
 			}
-			return j, fmt.Errorf("source %q does not exist", name)
+			return fmt.Errorf("source %q does not exist", name)
 		}
 		data, err := a.Store.Content(name)
 		if err != nil {
-			return j, err
+			return err
 		}
 		kind := kindLinks
 		if json.Valid(data) {
@@ -112,26 +117,35 @@ func (a *App) loadBuild(build BuildSpec) (*job, error) {
 		}
 		contents = append(contents, sourceContent{source: name, data: data, kind: kind})
 	}
-	return j, j.setContents(contents, len(build.Sources))
+	return j.setContents(contents, len(names))
 }
 
 // loadScenario loads a scenario and the templates its target takes. An empty
 // name stands for the default scenario.
 func (a *App) loadScenario(name string) (core.Scenario, core.Templates, error) {
-	var templates core.Templates
 	if name == "" {
-		return defaultScenario(), templates, nil
+		return defaultScenario(), core.Templates{}, nil
 	}
 	file, err := a.Store.Scenario(name)
 	if err != nil {
-		return core.Scenario{}, templates, err
+		return core.Scenario{}, core.Templates{}, err
 	}
+	templates, err := a.loadTemplates(file)
+	if err != nil {
+		return core.Scenario{}, core.Templates{}, fmt.Errorf("scenario %q: %w", name, err)
+	}
+	return file.Scenario, templates, nil
+}
+
+// loadTemplates reads the templates that the target of a scenario takes.
+func (a *App) loadTemplates(file ScenarioFile) (core.Templates, error) {
+	var templates core.Templates
 	if err := checkTemplateKinds(file); err != nil {
-		return core.Scenario{}, templates, fmt.Errorf("scenario %q: %w", name, err)
+		return templates, err
 	}
 	// Links need no templates.
 	if file.Scenario.Target == core.TargetLinks {
-		return file.Scenario, templates, nil
+		return templates, nil
 	}
 	for _, item := range []struct {
 		path string
@@ -146,11 +160,13 @@ func (a *App) loadScenario(name string) (core.Scenario, core.Templates, error) {
 		if item.path == "" {
 			continue
 		}
-		if *item.into, err = a.Store.Template(item.path); err != nil {
-			return core.Scenario{}, templates, fmt.Errorf("scenario %q: %w", name, err)
+		data, err := a.Store.Template(item.path)
+		if err != nil {
+			return core.Templates{}, err
 		}
+		*item.into = data
 	}
-	return file.Scenario, templates, nil
+	return templates, nil
 }
 
 // checkTemplateKinds refuses a template that belongs to another target.

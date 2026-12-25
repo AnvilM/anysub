@@ -23,8 +23,10 @@ type Measurement struct {
 
 // Measure requests url through the HTTP proxy on each loopback port and times
 // the whole request, connection setup included. The results are in the order of
-// the ports. A request succeeds on a status 200-299.
-func Measure(ctx context.Context, ports []uint16, url string, timeout time.Duration) []Measurement {
+// the ports. A request succeeds on a status 200-299. done, if not nil, is called
+// as each request ends, with the index of its port; the calls may be concurrent.
+func Measure(ctx context.Context, ports []uint16, url string, timeout time.Duration,
+	done func(index int, m Measurement)) []Measurement {
 	results := make([]Measurement, len(ports))
 	slots := make(chan struct{}, maxRequests)
 	var group sync.WaitGroup
@@ -33,6 +35,9 @@ func Measure(ctx context.Context, ports []uint16, url string, timeout time.Durat
 		group.Go(func() {
 			defer func() { <-slots }()
 			results[i] = measure(ctx, port, url, timeout)
+			if done != nil {
+				done(i, results[i])
+			}
 		})
 	}
 	group.Wait()

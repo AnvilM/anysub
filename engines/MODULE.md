@@ -18,7 +18,7 @@ Validate and run configs with external `sing-box` and `xray` binaries on desktop
 
 ## Dependencies
 - Imports: `app`, `core`, the Go standard library; Windows APIs through `syscall`. Separate Go module (ADR-0008); sing-box and Xray packages are never imported.
-- Imported by: `clients/cli`, desktop clients.
+- Imported by: `wiring`.
 
 ## Invariants
 - ENG-1: a temporary config has mode `0600` and is removed.

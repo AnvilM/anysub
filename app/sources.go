@@ -31,19 +31,70 @@ func (a *App) AddSource(ctx context.Context, name string, source Source) ([]core
 	if _, exists := sources[name]; exists {
 		return nil, fmt.Errorf("source %q already exists", name)
 	}
-	content, warnings, err := a.download(ctx, name, source)
+	if sources == nil {
+		sources = map[string]Source{}
+	}
+	warnings, err := a.importSource(ctx, sources, name, source)
 	if err != nil {
 		return warnings, fmt.Errorf("source %q: %w", name, err)
 	}
+	return warnings, nil
+}
+
+// GetSource returns a stored source with its secrets, for editing.
+func (a *App) GetSource(name string) (Source, error) {
+	_, source, err := a.source(name)
+	return source, err
+}
+
+// EditSource downloads with the new settings and stores them with the content;
+// nothing changes on failure.
+func (a *App) EditSource(ctx context.Context, name string, source Source) ([]core.Warning, error) {
+	sources, _, err := a.source(name)
+	if err != nil {
+		return nil, err
+	}
+	warnings, err := a.importSource(ctx, sources, name, source)
+	if err != nil {
+		return warnings, fmt.Errorf("source %q: %w", name, err)
+	}
+	return warnings, nil
+}
+
+// source returns all sources and the named one.
+func (a *App) source(name string) (map[string]Source, Source, error) {
+	if err := CheckName(name); err != nil {
+		return nil, Source{}, err
+	}
+	sources, err := a.Store.Sources()
+	if err != nil {
+		return nil, Source{}, err
+	}
+	source, exists := sources[name]
+	if !exists {
+		return nil, Source{}, fmt.Errorf("source %q does not exist", name)
+	}
+	return sources, source, nil
+}
+
+// importSource downloads a subscription and stores the source with its content.
+//
+// INV APP-4: content, settings and time change only after a successful import.
+func (a *App) importSource(ctx context.Context, sources map[string]Source, name string, source Source) ([]core.Warning, error) {
+	content, warnings, err := a.download(ctx, name, source)
+	if err != nil {
+		return warnings, err
+	}
+	previous, previousErr := a.Store.Content(name)
 	if err := a.Store.SaveContent(name, content.data); err != nil {
 		return warnings, err
 	}
 	source.Updated = now()
-	if sources == nil {
-		sources = map[string]Source{}
-	}
 	sources[name] = source
 	if err := a.Store.SaveSources(sources); err != nil {
+		if previousErr == nil {
+			return warnings, errors.Join(err, a.Store.SaveContent(name, previous))
+		}
 		return warnings, errors.Join(err, a.Store.DeleteContent(name))
 	}
 	return warnings, nil
@@ -72,8 +123,6 @@ func (a *App) UpdateSources(ctx context.Context, names ...string) ([]core.Warnin
 }
 
 // update replaces the content of one source.
-//
-// INV APP-4: content and time change only after a successful import.
 func (a *App) update(ctx context.Context, sources map[string]Source, name string) ([]core.Warning, error) {
 	if err := CheckName(name); err != nil {
 		return nil, err
@@ -82,16 +131,10 @@ func (a *App) update(ctx context.Context, sources map[string]Source, name string
 	if !exists {
 		return nil, fmt.Errorf("source %q does not exist", name)
 	}
-	content, warnings, err := a.download(ctx, name, source)
+	warnings, err := a.importSource(ctx, sources, name, source)
 	if err != nil {
-		return warnings, fmt.Errorf("source %q: %w", name, err)
-	}
-	if err := a.Store.SaveContent(name, content.data); err != nil {
-		return warnings, fmt.Errorf("source %q: %w", name, err)
-	}
-	source.Updated = now()
-	sources[name] = source
-	if err := a.Store.SaveSources(sources); err != nil {
+		// A failed save must not leave the new time for the next source.
+		sources[name] = source
 		return warnings, fmt.Errorf("source %q: %w", name, err)
 	}
 	return warnings, nil

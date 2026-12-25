@@ -36,6 +36,8 @@ docs/decisions/INDEX.md        generated; never edited by hand
 tools/docscheck.py             documentation checker
 <component>/MODULE.md          the one document every component has; always read first
 <component>/docs/<topic>.md    deep topics of a complex area; read on demand
+clients/                       the clients and what the Go clients share
+go.work                        the root module, `engines` and `clients/desktop`
 ```
 
 ## Components
@@ -48,9 +50,22 @@ tools/docscheck.py             documentation checker
 | app | app | APP | core | use cases and ports |
 | adapters | adapters | ADP | app, core | YAML storage, HTTP download, DNS |
 | engines | engines | ENG | app, core | runs external `sing-box` and `xray`; separate Go module |
-| cli | clients/cli | CLI | app, core, adapters, engines | command line client |
+| wiring | clients/internal/wiring | WIR | app, core, adapters, engines | ports and engines shared by the Go clients |
+| cli | clients/cli | CLI | app, core, adapters, engines, wiring | command line client |
+| desktop | clients/desktop | DSK | app, core, adapters, engines, wiring | desktop client; separate Go module |
 
-`facade`, `clients/desktop` and `clients/android` are planned ([docs/project.md](docs/project.md#planned-components)); a component enters this table when it is created.
+`facade` and `clients/android` are planned ([docs/project.md](docs/project.md#planned-components)); a component enters this table when it is created.
+
+## Commands
+
+```sh
+go build -o anysub ./clients/cli                      # command line client
+cd clients/desktop && wails3 build                    # desktop client
+cd clients/desktop && wails3 generate bindings -ts    # bindings of the frontend
+python3 tools/docscheck.py                            # documentation
+```
+
+Builds are run by the owner ([Hard constraints](#hard-constraints)).
 
 ## Reading order
 

@@ -5,7 +5,10 @@ import "context"
 // Store keeps sources, builds, scenarios, settings, templates, subscription
 // contents and results. A missing list is empty.
 type Store interface {
-	Settings() (Settings, error)
+	// EditableSettings returns the settings with defaults applied and engine
+	// paths as written.
+	EditableSettings() (Settings, error)
+	SaveSettings(Settings) error
 	Sources() (map[string]Source, error)
 	SaveSources(map[string]Source) error
 	Builds() (map[string]BuildSpec, error)
@@ -13,7 +16,19 @@ type Store interface {
 	// Scenarios returns the names of the stored scenarios in order.
 	Scenarios() ([]string, error)
 	Scenario(name string) (ScenarioFile, error)
+	// ScenarioData returns the text of a stored scenario.
+	ScenarioData(name string) ([]byte, error)
+	// ParseScenario reads the text of a scenario; the name is for messages and
+	// may be empty.
+	ParseScenario(name string, data []byte) (ScenarioFile, error)
+	SaveScenarioData(name string, data []byte) error
+	DeleteScenario(name string) error
 	Template(path string) ([]byte, error)
+	// Templates returns the paths of the stored templates in order, such as
+	// templates/xray/x.json.
+	Templates() ([]string, error)
+	SaveTemplate(path string, data []byte) error
+	DeleteTemplate(path string) error
 	Content(source string) ([]byte, error)
 	SaveContent(source string, data []byte) error
 	// DeleteContent succeeds if there is no content.

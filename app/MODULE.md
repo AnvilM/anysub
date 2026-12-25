@@ -10,7 +10,7 @@ covers: [app/**]
 Use cases shared by all clients, and the ports that adapters and engines implement.
 
 ## Boundaries
-- Owns: sources, scenarios and builds as use cases, import and update rules, saved selection, writing the result, running the latency requests.
+- Owns: sources, scenarios, templates, builds and settings as use cases, import and update rules, saved selection, writing the result, running the latency requests.
 - Does not own: generation (`core`), storage and network details (`adapters`), process handling (`engines`).
 
 ## Interfaces
@@ -20,7 +20,7 @@ Use cases shared by all clients, and the ports that adapters and engines impleme
 
 ## Dependencies
 - Imports: `core`, standard library.
-- Imported by: `adapters`, `engines`, `clients/cli`.
+- Imported by: `adapters`, `engines`, `wiring`, `clients/cli`, `clients/desktop`.
 
 ## Invariants
 - APP-1: imports only the standard library, `core` and `app`.
@@ -43,6 +43,10 @@ Use cases shared by all clients, and the ports that adapters and engines impleme
 - The selection cannot be saved after the result is written -> error.
 - Run or test of `links`, or without an engine for the target -> error before anything is generated or written.
 - Run without building and no result file -> error.
+- A source cannot be downloaded or stored when edited -> error, the previous settings and content are kept.
+- An invalid scenario or template is saved -> error, nothing is stored.
+- A scenario that a build uses, or a template that a scenario names, is deleted -> error naming the users.
+- A scenario cannot be read while a template is deleted -> error, the template is kept.
 - Test: an outbound the core refuses, and each that depends on it -> its own error in its result, the others are measured.
 - Test: the probe config is refused without any tested outbound -> error with the output of the core.
 - Test: the probe session ends before it is ready -> one more start with new ports, then error.
@@ -56,8 +60,10 @@ Use cases shared by all clients, and the ports that adapters and engines impleme
 - `model.go`: sources, builds, scenarios, settings and names.
 - `format.go`: subscription format detection and import.
 - `sources.go`: source use cases.
-- `scenarios.go`: scenario use cases.
-- `builds.go`: adding, listing and removing builds.
+- `scenarios.go`: scenario and template use cases, preview of an unsaved scenario.
+- `builds.go`: adding, updating, listing and removing builds, clearing the selection.
+- `settings.go`: settings use cases and the state of the engines.
+- `tun.go`: detection of a TUN inbound.
 - `build.go`: loading the inputs of a build and generating.
 - `default.go`: the default scenario.
 - `dnscache.go`: the DNS cache of one build.
