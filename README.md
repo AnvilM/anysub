@@ -2,7 +2,7 @@
 
 anysub turns proxy subscriptions (`vless://`, `ss://`) plus a scenario into a sing-box config, an Xray config or a list of links, runs them and measures latency.
 
-The code is not implemented yet. See [docs/project.md](docs/project.md) for the plan and the status.
+Only `core` is implemented and there is no working command yet. See [docs/project.md](docs/project.md) for the plan and the status.
 
 ## Versions
 

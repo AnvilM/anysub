@@ -1,7 +1,7 @@
 ---
 component: core
 id: COR
-status: skeleton
+status: active
 covers: [core/**]
 ---
 # core
@@ -35,19 +35,57 @@ Turns decoded subscriptions, a scenario and templates into a config or links, an
 - COR-10: a node the pinned core is known to reject never reaches the output (ADR-0005, ADR-0007).
 - COR-11: types and warning codes shared by the packages are declared in `core/model`; package `core` only aliases them.
 - COR-12: an Xray balancer has the `leastPing` strategy unless the scenario sets another (ADR-0006).
+- COR-13: an inbound or routing rule is added only when `use` selects an existing outbound (ADR-0009).
 
 ## Failure behavior
 - Broken or unsupported link -> warning, the line is skipped.
+- Duplicate node or node the target refuses -> warning, the node is dropped.
+- `Build` returns the warnings also together with an error; output and nodes are then empty.
+- `xray` or `links` target -> `Build` ends with "not implemented".
+- Invalid template, `resolve-dns` without a resolver, cancelled context -> error.
+- urltest or detour step with `links` -> warning, the step is skipped.
 - No nodes, a step matching nothing, unknown property or action -> error.
+- `use` names no outbound -> warning, no inbound or rule is added.
 - DNS failure in `resolve-dns` -> warning, the domain stays.
 
 ## Code map
-- `model/doc.go`: nodes, protocol settings and the other shared types.
-- `parse/doc.go`: subscription lines to nodes.
-- `selector/doc.go`: selection language.
-- `pipeline/doc.go`: dedup, filters, steps, `use`.
-- `export/doc.go`: sing-box, Xray and links exporters.
-- `probe/doc.go`: latency probe config.
+- `build.go`: `Build`, the order of the whole generation.
+- `types.go`: aliases of the public types.
+- `model/node.go`: nodes and protocol settings.
+- `model/request.go`: request, result and resolver.
+- `model/scenario.go`: scenario and templates.
+- `model/warning.go`: warnings and warning codes.
+- `parse/parse.go`: subscription lines to nodes.
+- `parse/uri.go`: splitting of links and queries.
+- `parse/tag.go`: tag decoding and default tags.
+- `parse/vless.go`: `vless` links.
+- `parse/shadowsocks.go`: `ss` links.
+- `selector/lexer.go`: tokens of an expression.
+- `selector/parser.go`: `Compile`.
+- `selector/properties.go`: the property registry.
+- `selector/eval.go`: evaluation of a compiled expression.
+- `selector/glob.go`: glob matching.
+- `selector/suggest.go`: suggestions for unknown properties.
+- `selector/errors.go`: expression errors with a position.
+- `pipeline/compile.go`: scenario validation and compilation.
+- `pipeline/pipeline.go`: `Run`, the order of the stages.
+- `pipeline/dedup.go`: duplicate nodes.
+- `pipeline/tags.go`: unique tags.
+- `pipeline/compat.go`: the compatibility filter.
+- `pipeline/compat_values.go`: checks of single values.
+- `pipeline/filter.go`: `select` and `exclude`.
+- `pipeline/steps.go`: the steps.
+- `pipeline/urltest.go`: urltest groups.
+- `pipeline/detour.go`: `detour` steps.
+- `pipeline/override.go`: `override` steps.
+- `pipeline/resolve.go`: `resolve-dns`.
+- `pipeline/use.go`: the outbound named by `use`.
+- `export/template.go`: decoding of the templates.
+- `export/merge.go`: deep merge.
+- `export/singbox.go`: groups and the assembly of a sing-box config.
+- `export/singbox_node.go`: sing-box outbounds of nodes.
+- `export/singbox_use.go`: the inbound and rule of `use`.
+- `probe/doc.go`: latency probe config, a stub.
 
 ## Topics
 - none

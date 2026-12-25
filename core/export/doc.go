@@ -1,2 +1,2 @@
-// Package export renders nodes as sing-box, Xray or link output.
+// Package export renders nodes as a sing-box config.
 package export
