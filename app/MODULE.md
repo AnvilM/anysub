@@ -27,6 +27,7 @@ Use cases shared by all clients, and the ports that adapters and engines impleme
 - APP-3: on any error the result file is unchanged.
 - APP-4: a failed source update keeps the previous content.
 - APP-5: the saved selection is matched by the pre-resolve address, port and source (ADR-0003).
+- APP-6: the two `Build` calls of one build share DNS answers, so both see the same addresses.
 
 ## Failure behavior
 - Config validation fails -> error with the engine output, the file is not replaced.

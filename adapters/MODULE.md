@@ -15,6 +15,7 @@ Implementations of the `app` ports: YAML storage, HTTP download, DNS resolving.
 
 ## Interfaces
 - Storage: [spec 4](../docs/spec.md#4-storage).
+- DNS over HTTPS request format: [spec 4.4](../docs/spec.md#44-settingsyaml).
 - Download: [spec 5](../docs/spec.md#5-subscriptions-import-and-update-app--adapters).
 
 ## Dependencies

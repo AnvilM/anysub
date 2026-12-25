@@ -17,8 +17,8 @@ Validate and run configs with external `sing-box` and `xray` binaries on desktop
 - `app.Engine` and `app.Session`: [spec 12.1](../docs/spec.md#121-engine).
 
 ## Dependencies
-- Imports: `app`, `core`. Separate Go module; sing-box and Xray packages are never imported.
-- Imported by: desktop clients.
+- Imports: `app`, `core`. Separate Go module (ADR-0008); sing-box and Xray packages are never imported.
+- Imported by: `clients/cli`, desktop clients.
 
 ## Invariants
 - ENG-1: a temporary config has mode `0600` and is removed.

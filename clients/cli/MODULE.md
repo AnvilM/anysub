@@ -17,7 +17,7 @@ The `anysub` command.
 - Commands: [spec 11](../../docs/spec.md#11-cli).
 
 ## Dependencies
-- Imports: `app`, `core`, `adapters`, `engines`.
+- Imports: `app`, `core`, `adapters`, `engines` (a separate module, ADR-0008).
 - Imported by: none.
 
 ## Invariants
