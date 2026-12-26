@@ -10,12 +10,14 @@ covers: [app/**]
 Use cases shared by all clients, and the ports that adapters and engines implement.
 
 ## Boundaries
-- Owns: sources, scenarios, templates, builds and settings as use cases, import and update rules, saved selection, writing the result, running the latency requests.
+- Owns: sources, scenarios and client scenarios, the generator, templates, builds and settings as use cases, import and update rules, saved selection, writing the result, running the latency requests.
 - Does not own: generation (`core`), storage and network details (`adapters`), process handling (`engines`).
 
 ## Interfaces
 - `App`: the use cases over the ports a client chooses.
 - Ports, among them `Engine` and `Session`: [spec 12.1](../docs/spec.md#121-engine).
+- Client scenario: [spec 4.6](../docs/spec.md#46-client-scenario), ADR-0015, ADR-0016.
+- Problems of a client scenario carry stable codes and arguments, so that an interface can localize them.
 - Use cases: [spec 4](../docs/spec.md#4-storage), [spec 5](../docs/spec.md#5-subscriptions-import-and-update-app--adapters).
 
 ## Dependencies
@@ -31,6 +33,9 @@ Use cases shared by all clients, and the ports that adapters and engines impleme
 - APP-6: the two `Build` calls of one build share DNS answers, so both see the same addresses.
 - APP-7: tags are searched for a refused outbound in dependency order.
 - APP-8: a session started by a test is always stopped.
+- APP-9: the scenario generated from a client scenario is never stored (ADR-0015).
+- APP-10: an unresolved `use` or route of a client scenario is an error.
+- APP-11: the same client scenario and nodes give the same scenario (ADR-0016).
 
 ## Failure behavior
 - Config validation fails -> error with the engine output, the file is not replaced.
@@ -44,9 +49,11 @@ Use cases shared by all clients, and the ports that adapters and engines impleme
 - Run or test of `links`, or without an engine for the target -> error before anything is generated or written.
 - Run without building and no result file -> error.
 - A source cannot be downloaded or stored when edited -> error, the previous settings and content are kept.
-- An invalid scenario or template is saved -> error, nothing is stored.
-- A scenario that a build uses, or a template that a scenario names, is deleted -> error naming the users.
-- A scenario cannot be read while a template is deleted -> error, the template is kept.
+- An invalid scenario is saved -> error, nothing is stored.
+- A scenario that a build uses is deleted -> error naming the builds.
+- A name is used by a scenario and a client scenario -> error on every use.
+- A client scenario whose `use` or route has no outbound, or whose routes form a loop -> error, the file is not replaced.
+- A name of a client scenario matches nothing, a group is empty, a named source is not in the build -> warning.
 - Test: an outbound the core refuses, and each that depends on it -> its own error in its result, the others are measured.
 - Test: the probe config is refused without any tested outbound -> error with the output of the core.
 - Test: the probe session ends before it is ready -> one more start with new ports, then error.
@@ -60,10 +67,14 @@ Use cases shared by all clients, and the ports that adapters and engines impleme
 - `model.go`: sources, builds, scenarios, settings and names.
 - `format.go`: subscription format detection and import.
 - `sources.go`: source use cases.
-- `scenarios.go`: scenario and template use cases, preview of an unsaved scenario.
-- `builds.go`: adding, updating, listing and removing builds, clearing the selection.
+- `scenarios.go`: use cases of both kinds of scenarios, template checks.
+- `builds.go`: adding, updating, listing and removing builds.
 - `settings.go`: settings use cases and the state of the engines.
 - `tun.go`: detection of a TUN inbound.
+- `client.go`: the types of a client scenario and its problems.
+- `editor.go`: outbounds for an editor, analysis of a draft, reading and saving a client scenario.
+- `clientcheck.go`: validation of a client scenario.
+- `clientgen.go`: the generator of a scenario.
 - `build.go`: loading the inputs of a build and generating.
 - `default.go`: the default scenario.
 - `dnscache.go`: the DNS cache of one build.

@@ -16,9 +16,16 @@ const (
 	ThemeDark   = "dark"
 )
 
+// Values of DesktopPrefs.Language; empty means not set.
+const (
+	LanguageRussian = "ru"
+	LanguageEnglish = "en"
+)
+
 // DesktopPrefs are the preferences of the desktop client, with defaults applied.
 type DesktopPrefs struct {
 	Theme        string
+	Language     string // empty = not set
 	Build        string // chosen last; empty = none
 	CloseToTray  bool
 	TestURL      string // empty = the default of the latency test
@@ -28,6 +35,7 @@ type DesktopPrefs struct {
 
 type desktopFile struct {
 	Theme        string `yaml:"theme,omitempty"`
+	Language     string `yaml:"language,omitempty"`
 	Build        string `yaml:"build,omitempty"`
 	CloseToTray  bool   `yaml:"close_to_tray"`
 	TestURL      string `yaml:"test_url,omitempty"`
@@ -43,6 +51,7 @@ func (s *Store) Desktop() (DesktopPrefs, error) {
 	}
 	prefs := DesktopPrefs{
 		Theme:        ThemeSystem,
+		Language:     file.Language,
 		Build:        file.Build,
 		CloseToTray:  file.CloseToTray,
 		TestURL:      file.TestURL,
@@ -66,6 +75,7 @@ func (s *Store) SaveDesktop(prefs DesktopPrefs) error {
 	}
 	return s.writeYAML(desktopName, desktopFile{
 		Theme:        prefs.Theme,
+		Language:     prefs.Language,
 		Build:        prefs.Build,
 		CloseToTray:  prefs.CloseToTray,
 		TestURL:      prefs.TestURL,
@@ -81,6 +91,11 @@ func checkPrefs(prefs DesktopPrefs) error {
 	case ThemeSystem, ThemeLight, ThemeDark:
 	default:
 		return errors.New("theme must be system, light or dark")
+	}
+	switch prefs.Language {
+	case "", LanguageRussian, LanguageEnglish:
+	default:
+		return errors.New("language must be ru or en")
 	}
 	if prefs.TestTimeout <= 0 {
 		return errors.New("the test timeout must be positive")

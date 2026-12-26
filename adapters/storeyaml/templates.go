@@ -51,22 +51,3 @@ func (s *Store) Templates() ([]string, error) {
 	slices.Sort(paths)
 	return paths, nil
 }
-
-// SaveTemplate replaces a file inside templates/.
-func (s *Store) SaveTemplate(path string, data []byte) error {
-	if err := app.CheckTemplatePath(path); err != nil {
-		return err
-	}
-	return s.writeInDir(filepath.FromSlash(path), data)
-}
-
-// DeleteTemplate removes a file inside templates/.
-func (s *Store) DeleteTemplate(path string) error {
-	if err := app.CheckTemplatePath(path); err != nil {
-		return err
-	}
-	if err := os.Remove(filepath.Join(s.dir, filepath.FromSlash(path))); err != nil {
-		return fmt.Errorf("delete template: %w", err)
-	}
-	return nil
-}

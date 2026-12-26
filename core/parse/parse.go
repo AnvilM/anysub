@@ -12,6 +12,8 @@ import (
 func Parse(in model.Input) ([]*model.Node, []model.Warning) {
 	var nodes []*model.Node
 	var warnings []model.Warning
+	// How many parsed nodes of this subscription have each name so far.
+	named := map[string]int{}
 	for i, line := range strings.Split(string(in.Data), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -28,6 +30,8 @@ func Parse(in model.Input) ([]*model.Node, []model.Warning) {
 			continue
 		}
 		node.Source = in.Source
+		named[node.Tag]++
+		node.Name, node.Occurrence = node.Tag, named[node.Tag]
 		nodes = append(nodes, node)
 	}
 	return nodes, warnings

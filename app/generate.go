@@ -25,15 +25,19 @@ func (a *App) Generate(ctx context.Context, urls []string, scenario, output stri
 	if len(urls) == 0 {
 		return outcome, errors.New("no URL to generate from")
 	}
-	j := &job{resolver: cached(a.Resolver)}
-	var err error
-	if j.scenario, j.templates, err = a.loadScenario(scenario); err != nil {
-		return outcome, err
+	// A missing scenario is reported before anything is downloaded.
+	if scenario != "" {
+		if _, err := a.scenarioTarget(scenario); err != nil {
+			return outcome, err
+		}
 	}
+	j := &job{resolver: cached(a.Resolver)}
 
 	var contents []sourceContent
+	var names []string
 	for i, url := range urls {
 		name := fmt.Sprintf("url%d", i+1)
+		names = append(names, name)
 		content, warnings, err := a.download(ctx, name, Source{URL: url})
 		if canceled := ctx.Err(); canceled != nil {
 			outcome.Warnings = j.warnings
@@ -56,6 +60,12 @@ func (a *App) Generate(ctx context.Context, urls []string, scenario, output stri
 		return outcome, err
 	}
 
+	if err := a.loadScenario(ctx, j, scenario, names); err != nil {
+		outcome.Warnings = j.warnings
+		return outcome, err
+	}
+
+	var err error
 	outcome.Result, err = j.generate(ctx, "")
 	if err != nil || dryRun {
 		return outcome, err

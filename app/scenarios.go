@@ -1,24 +1,137 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"anysub/core"
 )
 
-// ListScenarios returns the names of the stored scenarios in order.
-func (a *App) ListScenarios() ([]string, error) {
-	return a.Store.Scenarios()
+// ScenarioInfo describes a stored scenario of either kind.
+type ScenarioInfo struct {
+	Name   string
+	Client bool        // a client scenario
+	Target core.Target // empty if the file cannot be read
+	Builds []string    // builds that use the scenario, in order
+	// Sources are those a client scenario includes by name.
+	Sources []string
+	Err    error       // why the file cannot be used
 }
 
-// CheckScenario checks a stored scenario: its templates belong to its target,
-// each one that the target reads is a JSON object, and core accepts it.
+// ListScenarios returns the scenarios and client scenarios in the order of
+// their names.
+func (a *App) ListScenarios() ([]ScenarioInfo, error) {
+	ordinary, clients, err := a.scenarioNames()
+	if err != nil {
+		return nil, err
+	}
+	builds, err := a.Store.Builds()
+	if err != nil {
+		return nil, err
+	}
+	names := slices.Concat(ordinary, clients)
+	slices.Sort(names)
+	var list []ScenarioInfo
+	for _, name := range slices.Compact(names) {
+		info := ScenarioInfo{Name: name, Client: slices.Contains(clients, name), Builds: scenarioUsers(builds, name)}
+		info.Target, info.Err = a.scenarioTarget(name)
+		if info.Client && info.Err == nil {
+			info.Sources, info.Err = a.includedSources(name)
+		}
+		list = append(list, info)
+	}
+	return list, nil
+}
+
+func (a *App) includedSources(name string) ([]string, error) {
+	s, err := a.Store.ClientScenario(name)
+	if err != nil {
+		return nil, err
+	}
+	var sources []string
+	for _, source := range sortedNames(s.Include.Sources) {
+		if s.Include.Sources[source].Mode != SourceNone {
+			sources = append(sources, source)
+		}
+	}
+	return sources, nil
+}
+
+func scenarioUsers(builds map[string]BuildSpec, scenario string) []string {
+	var users []string
+	for _, name := range sortedNames(builds) {
+		if builds[name].Scenario == scenario {
+			users = append(users, name)
+		}
+	}
+	return users
+}
+
+// scenarioNames returns the names of both kinds.
+func (a *App) scenarioNames() (ordinary, clients []string, err error) {
+	if ordinary, err = a.Store.Scenarios(); err != nil {
+		return nil, nil, err
+	}
+	clients, err = a.Store.ClientScenarios()
+	return ordinary, clients, err
+}
+
+// scenarioKind tells whether the name is that of a client scenario. The two
+// kinds share one namespace, so a name used by both is an error.
+func (a *App) scenarioKind(name string) (client bool, err error) {
+	if err := CheckName(name); err != nil {
+		return false, fmt.Errorf("scenario: %w", err)
+	}
+	ordinary, clients, err := a.scenarioNames()
+	if err != nil {
+		return false, err
+	}
+	isOrdinary, isClient := slices.Contains(ordinary, name), slices.Contains(clients, name)
+	switch {
+	case isOrdinary && isClient:
+		return false, fmt.Errorf("the name %q is used by a scenario and a client scenario", name)
+	case !isOrdinary && !isClient:
+		return false, fmt.Errorf("scenario %q does not exist", name)
+	}
+	return isClient, nil
+}
+
+// scenarioTarget reads the target of a stored scenario of either kind.
+func (a *App) scenarioTarget(name string) (core.Target, error) {
+	client, err := a.scenarioKind(name)
+	if err != nil {
+		return "", err
+	}
+	if client {
+		s, err := a.Store.ClientScenario(name)
+		return s.Target, err
+	}
+	file, err := a.Store.Scenario(name)
+	return file.Scenario.Target, err
+}
+
+// CheckScenario checks a stored scenario of either kind: its templates belong
+// to its target, each one that the target reads is a JSON object, and its
+// rules are valid.
 func (a *App) CheckScenario(name string) error {
+	client, err := a.scenarioKind(name)
+	if err != nil {
+		return err
+	}
+	if client {
+		s, err := a.Store.ClientScenario(name)
+		if err != nil {
+			return err
+		}
+		if err := a.checkClientScenario(s); err != nil {
+			return fmt.Errorf("client scenario %q: %w", name, err)
+		}
+		return nil
+	}
 	file, err := a.Store.Scenario(name)
 	if err != nil {
 		return err
@@ -29,32 +142,48 @@ func (a *App) CheckScenario(name string) error {
 	return nil
 }
 
+func (a *App) checkClientScenario(s ClientScenario) error {
+	if problems := validateClientScenario(s); len(problems) > 0 {
+		return problems[0]
+	}
+	return a.checkTemplates(s.Target, s.Templates)
+}
+
 func (a *App) checkScenarioFile(file ScenarioFile) error {
 	if err := checkTemplateKinds(file); err != nil {
 		return err
 	}
-	// Links read no templates.
-	if file.Scenario.Target != core.TargetLinks {
-		for _, item := range []struct{ name, path string }{
-			{"base", file.Templates.Base},
-			{"outbound", file.Templates.Outbound},
-			{"urltest", file.Templates.URLTest},
-			{"balancer", file.Templates.Balancer},
-			{"observatory", file.Templates.Observatory},
-		} {
-			if item.path == "" {
-				continue
-			}
-			data, err := a.Store.Template(item.path)
-			if err != nil {
-				return err
-			}
-			if !isObject(data) {
-				return fmt.Errorf("templates.%s is not a JSON object", item.name)
-			}
-		}
+	if err := a.checkTemplates(file.Scenario.Target, file.Templates); err != nil {
+		return err
 	}
 	return core.Check(file.Scenario)
+}
+
+// checkTemplates requires every named template to be a JSON object.
+func (a *App) checkTemplates(target core.Target, paths TemplatePaths) error {
+	// Links read no templates.
+	if target == core.TargetLinks {
+		return nil
+	}
+	for _, item := range []struct{ name, path string }{
+		{"base", paths.Base},
+		{"outbound", paths.Outbound},
+		{"urltest", paths.URLTest},
+		{"balancer", paths.Balancer},
+		{"observatory", paths.Observatory},
+	} {
+		if item.path == "" {
+			continue
+		}
+		data, err := a.Store.Template(item.path)
+		if err != nil {
+			return err
+		}
+		if !isObject(data) {
+			return fmt.Errorf("templates.%s is not a JSON object", item.name)
+		}
+	}
+	return nil
 }
 
 // CheckTemplatePath accepts a clean relative path of a .json file inside
@@ -75,8 +204,12 @@ func isObject(data []byte) bool {
 
 // ReadScenario returns the text of a stored scenario.
 func (a *App) ReadScenario(name string) ([]byte, error) {
-	if err := CheckName(name); err != nil {
+	client, err := a.scenarioKind(name)
+	if err != nil {
 		return nil, err
+	}
+	if client {
+		return nil, fmt.Errorf("%q is a client scenario", name)
 	}
 	return a.Store.ScenarioData(name)
 }
@@ -95,29 +228,34 @@ func (a *App) SaveScenario(name string, data []byte) error {
 	if err := CheckName(name); err != nil {
 		return err
 	}
+	clients, err := a.Store.ClientScenarios()
+	if err != nil {
+		return err
+	}
+	if slices.Contains(clients, name) {
+		return fmt.Errorf("the name %q is used by a client scenario", name)
+	}
 	if err := a.CheckScenarioData(data); err != nil {
 		return err
 	}
 	return a.Store.SaveScenarioData(name, data)
 }
 
-// DeleteScenario removes a scenario that no build uses.
+// DeleteScenario removes a scenario of either kind that no build uses.
 func (a *App) DeleteScenario(name string) error {
-	if err := CheckName(name); err != nil {
+	client, err := a.scenarioKind(name)
+	if err != nil {
 		return err
 	}
 	builds, err := a.Store.Builds()
 	if err != nil {
 		return err
 	}
-	var users []string
-	for _, build := range sortedNames(builds) {
-		if builds[build].Scenario == name {
-			users = append(users, build)
-		}
-	}
-	if len(users) > 0 {
+	if users := scenarioUsers(builds, name); len(users) > 0 {
 		return fmt.Errorf("scenario %q is used by builds: %s", name, strings.Join(users, ", "))
+	}
+	if client {
+		return a.Store.DeleteClientScenario(name)
 	}
 	return a.Store.DeleteScenario(name)
 }
@@ -125,78 +263,4 @@ func (a *App) DeleteScenario(name string) error {
 // ListTemplates returns the paths of the stored templates in order.
 func (a *App) ListTemplates() ([]string, error) {
 	return a.Store.Templates()
-}
-
-// ReadTemplate returns the text of a stored template.
-func (a *App) ReadTemplate(p string) ([]byte, error) {
-	if err := CheckTemplatePath(p); err != nil {
-		return nil, err
-	}
-	return a.Store.Template(p)
-}
-
-// SaveTemplate stores a template, which must be one JSON object.
-func (a *App) SaveTemplate(p string, data []byte) error {
-	if err := CheckTemplatePath(p); err != nil {
-		return err
-	}
-	if !isObject(data) {
-		return errors.New("a template must be one JSON object")
-	}
-	return a.Store.SaveTemplate(p, data)
-}
-
-// DeleteTemplate removes a template that no scenario names.
-func (a *App) DeleteTemplate(p string) error {
-	if err := CheckTemplatePath(p); err != nil {
-		return err
-	}
-	names, err := a.Store.Scenarios()
-	if err != nil {
-		return err
-	}
-	var users []string
-	for _, name := range names {
-		file, err := a.Store.Scenario(name)
-		if err != nil {
-			// A scenario that cannot be read may name the template.
-			return err
-		}
-		t := file.Templates
-		for _, used := range []string{t.Base, t.Outbound, t.URLTest, t.Balancer, t.Observatory} {
-			if used != "" && path.Clean(used) == p {
-				users = append(users, name)
-				break
-			}
-		}
-	}
-	if len(users) > 0 {
-		return fmt.Errorf("the template is used by scenarios: %s", strings.Join(users, ", "))
-	}
-	return a.Store.DeleteTemplate(p)
-}
-
-// PreviewScenario generates the stored build with this unsaved scenario and
-// without the saved selection. Nothing is validated or written. The outcome
-// holds the warnings also together with an error.
-func (a *App) PreviewScenario(ctx context.Context, build string, data []byte) (Outcome, error) {
-	var outcome Outcome
-	_, spec, err := a.build(build)
-	if err != nil {
-		return outcome, err
-	}
-	file, err := a.Store.ParseScenario("", data)
-	if err != nil {
-		return outcome, err
-	}
-	j := &job{resolver: cached(a.Resolver), scenario: file.Scenario}
-	if j.templates, err = a.loadTemplates(file); err != nil {
-		return outcome, err
-	}
-	if err := a.loadSources(j, spec.Sources); err != nil {
-		outcome.Warnings = j.warnings
-		return outcome, err
-	}
-	outcome.Result, err = j.generate(ctx, "")
-	return outcome, err
 }

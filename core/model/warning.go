@@ -18,6 +18,9 @@ const (
 	WarningSelectionLost          WarningCode = "selection-lost"
 	WarningScenarioNotApplied     WarningCode = "scenario-not-applied"
 	WarningSourceSkipped          WarningCode = "source-skipped"
+	WarningRefMissing             WarningCode = "ref-missing"
+	WarningGroupEmpty             WarningCode = "group-empty"
+	WarningSourceNotInBuild       WarningCode = "source-not-in-build"
 )
 
 // Warning reports a problem that does not stop a build.

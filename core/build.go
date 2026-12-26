@@ -26,28 +26,20 @@ func Build(ctx context.Context, req Request) (Result, error) {
 		return result, err
 	}
 
-	// Links need no templates.
-	var templates *export.Templates
-	options := pipeline.Options{Resolver: req.Resolver, Use: req.Use}
-	if req.Scenario.Target != TargetLinks {
-		if templates, err = export.DecodeTemplates(req.Templates); err != nil {
-			return result, err
-		}
-		if options.Reserved, err = templates.BaseTags(); err != nil {
-			return result, err
-		}
+	templates, reserved, err := decodeTemplates(req.Scenario.Target, req.Templates)
+	if err != nil {
+		return result, err
+	}
+	options := pipeline.Options{Reserved: reserved, Resolver: req.Resolver, Use: req.Use}
+	if templates != nil {
 		if options.GroupTag, err = templates.GroupTag(req.Scenario.Target); err != nil {
 			return result, err
 		}
 	}
 
 	// INV COR-2: parsing comes first and export last.
-	var nodes []*model.Node
-	for _, input := range req.Inputs {
-		parsed, warnings := parse.Parse(input)
-		nodes = append(nodes, parsed...)
-		result.Warnings = append(result.Warnings, warnings...)
-	}
+	nodes, warnings := parseInputs(req.Inputs)
+	result.Warnings = warnings
 	if len(nodes) == 0 {
 		return result, errors.New("no nodes in the sources")
 	}
@@ -65,6 +57,35 @@ func Build(ctx context.Context, req Request) (Result, error) {
 	result.Output = data
 	result.Nodes = describe(output.Nodes, output.Selected)
 	return result, nil
+}
+
+// decodeTemplates returns the templates of the target and the outbound tags
+// its base template reserves. Links need no templates: both are then nil.
+func decodeTemplates(target Target, raw Templates) (*export.Templates, []string, error) {
+	if target == TargetLinks {
+		return nil, nil, nil
+	}
+	templates, err := export.DecodeTemplates(raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	reserved, err := templates.BaseTags()
+	if err != nil {
+		return nil, nil, err
+	}
+	return templates, reserved, nil
+}
+
+// parseInputs parses the subscriptions in their order.
+func parseInputs(inputs []Input) ([]*model.Node, []Warning) {
+	var nodes []*model.Node
+	var warnings []Warning
+	for _, input := range inputs {
+		parsed, more := parse.Parse(input)
+		nodes = append(nodes, parsed...)
+		warnings = append(warnings, more...)
+	}
+	return nodes, warnings
 }
 
 // render writes the output of the target. Templates are nil for links.
@@ -100,6 +121,14 @@ func describe(nodes []*model.Node, selected *model.Node) []NodeInfo {
 			Source:       node.Source,
 			Selected:     node == selected,
 			OriginServer: node.OriginServer,
+			Name:         node.Name,
+			Occurrence:   node.Occurrence,
+		}
+		if node.TLS != nil {
+			info.Security = node.TLS.Security
+		}
+		if node.Transport != nil {
+			info.Transport = node.Transport.Type
 		}
 		if node.Group != nil {
 			for _, member := range node.Group.Members {

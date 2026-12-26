@@ -21,7 +21,14 @@ wails3 build
 
 The binary is written to `clients/desktop/bin/`.
 
-The desktop client is only a base for now: an empty window.
+The application works with the same configuration directory as the command; `--config-dir` selects another one.
+
+- **Sources**: add, edit, update and delete subscriptions.
+- **Builds**: create a build, start and stop its proxy core, test the latency of its outbounds.
+- **Scenarios**: client scenarios ([spec section 4.6](docs/spec.md#46-client-scenario)) are edited visually, with outbound groups and a preview of the generated YAML; ordinary scenarios are edited as text.
+- **Settings**: engine paths, the latency test, network access, closing to the tray. The interface is in Russian or English. The theme (light, dark or as on the device) and the language are chosen in the sidebar, or on the Settings page in a narrow window.
+
+A config with TUN needs rights: on Windows the application offers to restart as administrator; on Linux it never runs as root and shows the `setcap` command for the core.
 
 ## Quick start
 

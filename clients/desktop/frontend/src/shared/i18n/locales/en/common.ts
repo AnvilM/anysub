@@ -1,0 +1,15 @@
+export const common = {
+  retry: "Retry",
+  close: "Close",
+  cancel: "Cancel",
+  save: "Save",
+  delete: "Delete",
+  copy: "Copy",
+  copied: "Copied",
+  copyFailed: "Couldn’t copy",
+  show: "Show",
+  hide: "Hide",
+  hidden: "The value is hidden",
+  undo: "Undo",
+  copyNamed: "Copy {name}",
+}

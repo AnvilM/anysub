@@ -3,12 +3,15 @@ package app
 import (
 	"errors"
 	"fmt"
+
+	"anysub/core"
 )
 
 // NamedBuild is a stored build with its name.
 type NamedBuild struct {
 	Name string
 	BuildSpec
+	Target core.Target // empty if the scenario cannot be read
 }
 
 // AddBuild stores a new build. It needs at least one existing source, without
@@ -52,17 +55,6 @@ func (a *App) UpdateBuild(name string, build BuildSpec) error {
 	return a.Store.SaveBuilds(builds)
 }
 
-// ClearSelection removes the saved selection of a build.
-func (a *App) ClearSelection(name string) error {
-	builds, build, err := a.build(name)
-	if err != nil {
-		return err
-	}
-	build.Selected = nil
-	builds[name] = build
-	return a.Store.SaveBuilds(builds)
-}
-
 // checkBuild requires existing sources, an existing scenario if one is named
 // and an output.
 func (a *App) checkBuild(build BuildSpec) error {
@@ -70,10 +62,7 @@ func (a *App) checkBuild(build BuildSpec) error {
 		return err
 	}
 	if build.Scenario != "" {
-		if err := CheckName(build.Scenario); err != nil {
-			return fmt.Errorf("scenario of the build: %w", err)
-		}
-		if _, err := a.Store.Scenario(build.Scenario); err != nil {
+		if _, err := a.scenarioTarget(build.Scenario); err != nil {
 			return err
 		}
 	}
@@ -117,7 +106,10 @@ func (a *App) ListBuilds() ([]NamedBuild, error) {
 	}
 	var list []NamedBuild
 	for _, name := range sortedNames(builds) {
-		list = append(list, NamedBuild{Name: name, BuildSpec: builds[name]})
+		build := NamedBuild{Name: name, BuildSpec: builds[name]}
+		// A build whose scenario is broken is listed all the same.
+		build.Target, _ = a.target(build.BuildSpec)
+		list = append(list, build)
 	}
 	return list, nil
 }

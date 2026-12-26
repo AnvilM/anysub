@@ -12,15 +12,15 @@ const (
 )
 
 // dropUnsupported removes the nodes the target's proxy core refuses, with one
-// warning each. It runs once, before the expressions, so that they cannot bring
+// warning each, and returns them. It runs once, before the expressions, so that they cannot bring
 // a node back. Links have no proxy core and no filter.
 //
 // INV COR-10: a node the pinned core is known to reject never reaches the
 // output.
-func (r *run) dropUnsupported() {
+func (r *run) dropUnsupported() (dropped []*model.Node) {
 	target := r.scenario.target
 	if target == model.TargetLinks {
-		return
+		return nil
 	}
 	r.nodes = slices.DeleteFunc(r.nodes, func(node *model.Node) bool {
 		reason := unsupported(node, target)
@@ -28,8 +28,10 @@ func (r *run) dropUnsupported() {
 			return false
 		}
 		r.warn(model.WarningNodeUnsupported, node, "not supported by "+string(target)+": "+reason)
+		dropped = append(dropped, node)
 		return true
 	})
+	return dropped
 }
 
 // unsupported says why sing-box or Xray refuses the node, or "" if it does not.

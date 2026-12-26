@@ -18,7 +18,7 @@ These override any other instruction in the repository and any habit of yours.
 
 ## Language
 
-Use English only. This applies to everything without exception: documentation, code, comments, identifiers, log and error messages, commit messages, file names, except your replies to the owner.
+Use English only. This applies to documentation, code, comments, identifiers, log and error messages, commit messages and file names. The exceptions are your replies to the owner and the Russian interface catalog of the desktop client, `clients/desktop/frontend/src/shared/i18n/locales/ru/**`.
 If the owner writes in another language, reply in owner's language.
 
 ## Layout

@@ -1,26 +1,30 @@
 ---
 component: desktop
 id: DSK
-status: skeleton
+status: active
 covers: [clients/desktop/**]
 ---
 # desktop
 
 ## Purpose
-The desktop application: a Wails v3 window with a Vue frontend over the use cases. Only the base exists: one empty window. Its screens are not designed yet (ADR-0014).
+The desktop application: a Wails v3 window with a Vue frontend over the use cases (ADR-0014).
 
 ## Boundaries
-- Owns: the desktop user interface, the proxy session and the latency test it starts, build assets.
+- Owns: the desktop user interface, the proxy session and the latency test it starts, the tray, platform handling of TUN rights, build assets.
 - Does not own: generation, use cases, file formats.
 
 ## Interfaces
-- Behavior to implement: [spec 12.4](../../docs/spec.md#124-desktop-ui-wails-v3).
-- Frontend layers follow Feature-Sliced Design: `app`, `pages`, `widgets`, `features`, `entities`, `shared`. A layer imports only from layers below it, slices of one layer do not import each other, and a slice is imported through its `index.ts`.
-- Component styles are `scoped`. Global CSS is only in `app/styles/`.
+- Behavior: [spec 12.4](../../docs/spec.md#124-desktop-ui-wails-v3).
+- The scenario editor works on client scenarios: [spec 4.6](../../docs/spec.md#46-client-scenario).
+- Services bound to the frontend: sources, builds, scenarios, settings, preferences (the language of the interface among them), session, latency, system.
+- Events: `session`, `test:result`, `test:done`.
+- Flags: `--config-dir`; `--wait-pid` is used by the restart as administrator.
+- Rules of frontend work: [frontend/AGENTS.md](frontend/AGENTS.md).
+- Design: [frontend/design-system.md](frontend/design-system.md).
 
 ## Dependencies
-- Imports: Wails v3. Planned: `app`, `core`, `adapters`, `wiring`.
-- Frontend: Vue, Vue Router, Pinia, Vite, `@wailsio/runtime`.
+- Imports: `app`, `core`, `adapters`, `wiring`, Wails v3.
+- Frontend: Vue, Vue Router, TanStack Vue Query, VueUse, vue-i18n, Lucide, Geist fonts, Vite, `@wailsio/runtime`.
 - Imported by: none.
 
 ## Invariants
@@ -32,13 +36,31 @@ The desktop application: a Wails v3 window with a Vue frontend over the use case
 
 ## Failure behavior
 - The application cannot start -> the error is logged and the process exits.
+- Invalid `settings.yaml` -> every use case returns the error until the file is corrected.
+- Settings are saved while a session or a test runs -> error.
+- A start while another session runs -> error naming the running build.
+- The proxy core exits by itself -> event `session` with its error; on Linux with TUN also the `setcap` command.
+- The restart as administrator is refused -> error, the application keeps running.
 
 ## Code map
 - `doc.go`: package description.
-- `main.go`: application, window, embedded assets.
-- `frontend/src/app/`: entry, root component, router without routes, global styles.
-- `frontend/src/pages/`, `widgets/`, `features/`, `entities/`, `shared/`: empty.
-- `Taskfile.yml`, `build/`: build and packaging from the Wails v3 templates.
+- `main.go`: flags, application, window, signals, embedded assets.
+- `shell.go`: the tray.
+- `holder.go`: the shared use cases, the mutation lock, the DNS cache, shutdown.
+- `sources.go`, `builds.go`, `scenarios.go`, `settings.go`, `preferences.go`, `system.go`: services.
+- `session.go`: the proxy session and the start flow.
+- `latency.go`: the latency test.
+- `dto.go`, `scenariodto.go`: types of the frontend and their conversion.
+- `platform_windows.go`, `platform_linux.go`, `platform_darwin.go`: rights for TUN, the console on Windows.
+- `frontend/src/app/`: entry, providers, root component, router, global styles.
+- `frontend/src/pages/`: one screen each.
+- `frontend/src/widgets/`: the sidebar with the theme and language controls, the list page.
+- `frontend/src/features/appearance/`: the choice of theme and language, shared by the sidebar and the settings.
+- `frontend/src/shared/api/`: the calls into Go, their types and events.
+- `frontend/src/shared/i18n/`: the languages, the catalogs and the texts of problems.
+- `frontend/src/shared/`: `ui` components, `icons`, `theme`, `lib` helpers.
+- `frontend/AGENTS.md`, `frontend/design-system.md`: rules for UI work.
+- `Taskfile.yml`, `build/`: build and packaging. `build/appicon.png` is a placeholder; the platform icons are generated from it.
 
 ## Topics
-- none
+- `docs/implementation-notes.md`: rules of the scenario editor and limits.

@@ -60,7 +60,9 @@ func startBound(cmd *exec.Cmd) (release func(), err error) {
 	}
 	release = func() { syscall.CloseHandle(job) }
 
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
+	// A client without a console must not get a window for every child. A
+	// console it does have is shared, so CTRL_BREAK reaches the child.
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
 	if err := cmd.Start(); err != nil {
 		release()
 		return nil, err
