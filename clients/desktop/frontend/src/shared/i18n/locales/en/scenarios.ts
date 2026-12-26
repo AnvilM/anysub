@@ -1,0 +1,17 @@
+export const scenarios = {
+  text: "Rules that turn outbounds into a config.",
+  create: "Create scenario",
+  empty: "Create a scenario to set up groups and routes.",
+  unreadable: "Can’t be read",
+  usedBy: "{target}, used by {builds}",
+  unused: "{target}, not used yet",
+  error: "Error",
+  saved: "Scenario saved",
+  deleted: "Scenario deleted",
+  text_label: "Scenario",
+  file: "Scenario file",
+  check: "Check scenario",
+  checking: "Checking",
+  valid: "The scenario is valid",
+  saving: "Saving",
+}

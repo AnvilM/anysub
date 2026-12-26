@@ -23,6 +23,7 @@ Requirements:
 | urltest group | an outbound that picks the member with the lowest latency by itself. In Xray it corresponds to a balancer and an observatory |
 | Outbound | any element of the `outbounds` array of the resulting config: a node, a urltest group or an outbound of the base template (for example `direct`) |
 | Scenario | the rules that turn nodes into a config: target, templates, filters, steps |
+| Client scenario | a higher level description (groups, per-node settings) from which `app` generates a scenario before every build (section 4.6) |
 | Build | the pair "list of sources + scenario" and the path of the result |
 | `target` | what is produced: a `sing-box` config, an `xray` config or a `links` list |
 | detour | an intermediate outbound through which a node connects |
@@ -72,6 +73,14 @@ Dependency rules:
 ```go
 func Build(ctx context.Context, req Request) (Result, error)
 func Check(s Scenario) error // validates a scenario and compiles its expressions
+func Nodes(ctx context.Context, req Request, expressions []string) (NodeList, error) // section 3.1
+
+type NodeList struct {
+    Nodes       []NodeInfo // what a build of this target could use, in output order
+    Matches     [][]string // for each expression, the tags it matches, in node order
+    Unsupported []NodeInfo // dropped by the compatibility filter (section 9.1)
+    Warnings    []Warning
+}
 
 type Request struct {
     Inputs    []Input    // in the order set by the build
@@ -101,12 +110,20 @@ type NodeInfo struct {
     Members  []string  // urltest only
     Selected bool
     OriginServer string // address from the subscription, before resolve-dns; empty for urltest
+    Name       string   // tag as parsed, before any " #n" suffix; empty for urltest
+    Occurrence int      // 1-based number among the nodes of the same source with this Name
+    Security   string   // "tls", "reality" or empty
+    Transport  string   // "ws", "xhttp" or empty
 }
 ```
 
 `Build` returns the collected `Result.Warnings` also together with an error; `Output` and `Nodes` are then empty. A cancelled context is an error. `Result.Nodes` is in output order. Each template is empty (meaning `{}`) or one JSON object; anything else is an error.
 
 A client does not know in advance which outbounds will result: it learns that from `Result.Nodes`. After choosing one of them it repeats the request with `Use`. The core remembers nothing between calls.
+
+`Nodes` answers what is available without building a config. It runs parsing, deduplication, unique tags (with the outbound tags of the base template of `req.Templates` reserved) and the compatibility filter of `req.Scenario.Target`, exactly as `Build` does, so the tags are those of a build of the same request. `select`, `exclude`, `steps` and `use` of the request are ignored and no resolver is called. Each expression is a selection expression (section 7); a wrong one is an error, one that matches nothing is not. Unlike `Build`, an empty result is not an error.
+
+`Name` and `Occurrence` are set while parsing, per source, before deduplication. Deduplication ignores them. They identify a node independently of the other sources of a build.
 
 `Result.Nodes` describes nodes and urltest groups and holds no secrets (UUIDs, passwords). The latency test does not use it: the test works with the finished config `Result.Output` (section 12.2).
 
@@ -141,6 +158,7 @@ anysub/
   desktop.yaml     preferences of the desktop client
   subscriptions/   stored content of the sources
   scenarios/<name>.yaml
+  client-scenarios/<name>.yaml
   templates/...
 ```
 
@@ -207,7 +225,7 @@ laptop:
 
 The relation is many-to-many: one source may be part of several builds, one scenario may be used by several builds.
 
-`scenario` is optional; without it the build uses the built-in default scenario. `build add` stores `output` as an absolute path resolved against the current directory. A relative `output` written by hand is resolved against the configuration directory.
+`scenario` is optional; without it the build uses the built-in default scenario. It names a scenario or a client scenario (section 4.6). `build add` stores `output` as an absolute path resolved against the current directory. A relative `output` written by hand is resolved against the configuration directory.
 
 `app` keeps the user's selection next to the build, not in the scenario: one scenario may be part of several builds. Together with the tag it stores server, port and source (for a group only the tag), as `selected: {tag, server, port, source}` in `builds.yaml`. The tag given with `--use` takes priority over the saved selection, and the saved selection over `use` of the scenario. The server here is the **original address from the subscription** (`NodeInfo.OriginServer`), not `server` after `resolve-dns`: the IP of a domain may differ from build to build, and comparing by IP would lose the selection. If after a subscription update the server, port and source do not match the node under this tag, `app` looks for a node by original address, port and source; if there is no unambiguous match, the selection is not passed and a warning is issued.
 
@@ -248,11 +266,121 @@ Written by the desktop client only. The file and each of its fields are optional
 | Field | Default | Meaning |
 |---|---|---|
 | `theme` | `system` | `system`, `light` or `dark` |
+| `language` | not set | `ru` or `en`; not set means the device language: `ru`, else `en` |
 | `build` | not set | the build chosen last |
 | `close_to_tray` | `false` | keep running in the tray when the window is closed |
 | `test_url` | not set | URL of the latency test; not set means the default of section 12.2 |
 | `test_timeout` | `5s` | time limit of one latency request |
 | `tun_confirmed` | `false` | the notice about TUN was accepted |
+
+### 4.6. Client scenario
+
+A client scenario is a second, higher level form of a scenario. It is meant for clients with a visual editor (desktop, Android). `app` turns it into an ordinary scenario **before every build, in memory**. The core, the scenario format and the pipeline do not change. Client scenarios are a configuration system of their own, separate from ordinary scenarios; the scenario editor of the desktop UI edits client scenarios only. Reasons: [ADR-0015](decisions/ADR-0015.md), [ADR-0016](decisions/ADR-0016.md).
+
+```
+client scenario + current content of the sources -> app (generator) -> scenario -> core.Build -> output
+```
+
+#### 4.6.1. Storage and names
+
+- File: `client-scenarios/<name>.yaml`, read strictly like every YAML file, written atomically with mode `0600` (it may hold a UUID and a password).
+- Scenarios and client scenarios share one namespace. A name used by both is an error on every use of that name. Saving one kind under a name of the other kind is refused.
+- `builds.yaml` does not distinguish the kinds: `scenario: <name>`.
+- The generated scenario is **never stored** and never edited. A client may show it as text. Turning it into an ordinary scenario is an explicit copy under another name; the copy is a snapshot with fixed tags and is not linked to the client scenario.
+- Every client, the CLI included, can build, run and test a build that uses a client scenario, because `app` does the generation. Editing is a matter of the client; the CLI does not edit them.
+
+#### 4.6.2. Format
+
+```yaml
+target: sing-box                       # required: sing-box | xray | links
+templates: { base: templates/singbox/base.json }   # as in section 4.2
+
+include:                               # which nodes go into the config
+  sources:
+    main:   { mode: all, except: [ { name: NL-test } ] }
+    backup: { mode: only, pick: [ { name: DE-1 }, { name: DE, n: 2 } ] }
+  other_sources: none                  # none (default) | all
+
+groups:                                # order = priority of settings
+  - name: entry                        # required, unique
+    members:
+      sources:
+        main: { mode: all }
+      other_sources: none
+      filter: { type: vless, security: reality, name_contains: [NL, DE] }
+      groups: []                       # names of nested groups
+    urltest: { params: { interval: 1m } }   # present = a urltest group
+  - name: exit
+    members:
+      sources: { backup: { mode: all } }
+    route: { group: entry }            # or { node: { source: main, name: NL-1 } } or direct
+    sni: cdn.example.com
+
+nodes:                                 # settings of single nodes
+  - ref: { source: main, name: NL-1 }
+    insecure: false
+
+use: { group: entry }                  # or { node: { source, name, n } }
+```
+
+**Source set** (`include`, `groups[].members`): `sources` maps a source name to a mode. `mode: all` takes every node of the source except those in `except`; nodes added by a later update are taken. `mode: only` takes exactly those in `pick`; new nodes are not taken. A source that is not listed follows `other_sources`: `none` takes nothing from it, `all` takes all of its nodes, including those of a source added to the build later. `mode: none` takes nothing from the source, also when `other_sources` is `all`. `except` is only valid with `all`, `pick` only with `only`.
+
+**Node reference**: `{ source, name, n }`; inside `except` and `pick` the source is given by the key and is omitted. `name` is `NodeInfo.Name`, `n` is `NodeInfo.Occurrence` (default 1). A reference is matched by these three only. Address, port and credentials are never used. Consequences, which are accepted: a renamed node is a new node; if several nodes of one source have the same name and the provider reorders them, their references move with the order.
+
+**`filter`** (only in `members`) narrows the sources taken with `mode: all` and those taken through `other_sources: all`; picked nodes are not filtered. An absent `filter` takes everything. Either the simple fields, combined with AND: `type` (`vless` | `shadowsocks`), `security` (`tls` | `reality`), `name_contains` (list; any of them is a substring of the tag, case-sensitive, no wildcards) - or `expr`, one selection expression of section 7. `expr` together with a simple field is an error, and so is an `expr` that is present and empty.
+
+**Settings** of a group or a node, all optional:
+
+| Key | Value | Becomes | Targets |
+|---|---|---|---|
+| `verify_name` | bool | `tls-verify-name-from-sni` | xray |
+| `uuid` | string | `vless-uuid` | all |
+| `pass` | string | `ss-pass` | all |
+| `sni` | string | `tls-sni` | all |
+| `insecure` | bool | `tls-insecure` | sing-box |
+| `resolve_dns` | bool | `resolve-dns` | all |
+| `route` | `direct`, `{group}` or `{node}` | `detour` | sing-box, xray |
+
+`urltest` and `members.groups` belong to groups only. An absent key means "no opinion". `false` and `route: direct` mean "explicitly off": they produce no step, and stop a lower group from setting the key.
+
+A key, a `urltest`, `members.groups` or `use` that the target does not have is kept in the file and ignored, with two exceptions: `route` to a group with `target: xray` is an error, and `route` and `use` are ignored for `links` only.
+
+#### 4.6.3. Validation on save
+
+No subscription content is needed. Errors: unknown field or value; empty or repeated group name; a reference to a group that does not exist; `route: {group}` or `use: {group}` naming a group without `urltest`; `members.groups` naming a group without `urltest`, set on a group without `urltest`, or forming a cycle; an invalid `expr`; a template of another target.
+
+#### 4.6.4. Generation
+
+Input: the client scenario, the sources of the build in their order, the templates. The available nodes are those of `core.Nodes` for the target.
+
+1. **Included** = available nodes taken by `include`. An absent `include` is `other_sources: none`. No included node is an error.
+2. **Members** of a group = (nodes taken by its source set after the filter) that are also included. A node taken by the group but not included is not a member and is not reported. A node may be in several groups. Nodes in no group go into the config unchanged.
+3. **Value of a setting** for a node: the value in `nodes`; else the value of the first group in file order that contains the node and has the key; else none.
+4. `select` = one expression `tag=...` listing the included nodes.
+5. One `override` step per (key, distinct value), with `where: tag=...` listing the nodes that have it. Order of keys: `verify_name`, `uuid`, `pass`, `sni`, `insecure`, `resolve_dns`; values of one key in the order of their first node. `false` values produce no step.
+6. One `urltest` step per group with `urltest` and at least one member or non-empty nested group, nested and route-target groups first, otherwise in file order. `tag` is the group name, `params` is `urltest.params`, `where` lists the members and the nested group tags. With `xray` there are no nested groups; with `links` there are no urltest steps.
+7. One `detour` step per distinct route target, `where` listing the nodes routed through it. A node is never routed through itself: it is left out of that list, which is not a loop. A loop through two or more nodes is an error.
+8. `use` names the tag of the group or node.
+
+Steps whose node list is empty are not written. All tags are written quoted (section 7), lists keep node order, so the same input gives the same scenario. The request `Use` and the saved selection work as in section 4.3.
+
+#### 4.6.5. What no longer matches
+
+A subscription may rename, remove or replace nodes. The generator looks only at the current content and keeps the file unchanged, so a node that comes back under its name is taken again.
+
+| Situation | Reaction |
+|---|---|
+| A name in `except` matches nothing | warning `ref-missing`: the exclusion has no effect |
+| A name in `pick` or in `nodes` matches nothing | warning `ref-missing`, the entry is skipped |
+| A referenced node is unsupported by the target | the warning of the compatibility filter; treated as missing |
+| A source named in the client scenario is not in the build | warning `source-not-in-build` |
+| A group has no members | warning `group-empty`; its urltest and settings are skipped; it is omitted from a parent group |
+| `route` of an included node points to a missing node or an empty group | **error** |
+| `use` points to a missing node or an empty group | **error**, never a config without the TUN inbound |
+| Routes form a loop | **error** |
+| A group name equals the tag of a node or of a base template outbound | **error** |
+
+Errors name the group or the node and never a secret. A ready config as the content of a source is handled as in section 5: the client scenario is not applied.
 
 ## 5. Subscriptions: import and update (app + adapters)
 
@@ -669,6 +797,9 @@ Full list of warnings:
 | A member tag prefix captures a node outside the group (Xray) | 9.3 |
 | The saved selection could not be matched to a node | 4.3 |
 | A ready config written without the scenario, or a source skipped | 5 |
+| A reference of a client scenario matches nothing (`ref-missing`) | 4.6.5 |
+| A group of a client scenario has no members (`group-empty`) | 4.6.5 |
+| A client scenario names a source that the build lacks (`source-not-in-build`) | 4.6.5 |
 | Config not validated: no engine for `target` | 10 |
 
 On any error the result file does not change. Write atomically: a temporary file in the same directory, then rename. Result files have mode `0600`.
@@ -694,6 +825,8 @@ anysub nodes BUILD                                         # preview the nodes
 anysub run BUILD [--no-build]                              # build and run, Ctrl+C stops
 anysub test BUILD [--url URL] [--timeout 5s] [--json]      # latency of all outbounds
 ```
+
+`scenario list` lists scenarios and client scenarios together; `scenario check` checks either kind (for a client scenario, section 4.6.3). `generate --scenario` accepts either kind; its sources are `url1`, `url2`, so a client scenario is useful there only with `other_sources: all`.
 
 `generate` does not save the subscriptions. It writes to stdout; `--output PATH` writes a file instead. `--dry-run` ignores `--output`, prints to stdout and does not validate. A dry run never writes files and never saves a selection. `source list` never prints URLs, HWID or header values.
 
@@ -753,11 +886,17 @@ One bad outbound must not break the whole test. If the probe config fails valida
 
 A wrapper over `app` for non-Go clients. Only simple gomobile-compatible types: strings, numbers, `[]byte`, `error`, callback interfaces. Structures are passed as JSON with an `apiVersion` field.
 
-Operations: setting the data directory; CRUD of sources, scenarios and builds; import and update of subscriptions; build; node preview; list of tags to test, preparing the probe config and measuring over a list of ports. Android provides config validation through a callback interface. 
+Operations: setting the data directory; CRUD of sources, scenarios, client scenarios and builds; generation of the scenario of a client scenario; import and update of subscriptions; build; node preview; list of tags to test, preparing the probe config and measuring over a list of ports. Android provides config validation through a callback interface. 
 
 ### 12.4. Desktop UI (Wails v3)
 
-The UI uses the same `app` and the same YAML files as the CLI; `--config-dir` overrides the directory. Only one instance of the application runs. Its screens and their structure are not defined yet.
+The UI uses the same `app` and the same YAML files as the CLI; `--config-dir` overrides the directory. Only one instance of the application runs. The screens come from the owner's design.
+
+- The scenario editor edits **client scenarios** (section 4.6). Ordinary scenarios are shown and edited as text. A client never generates a scenario itself.
+- Names of sources, scenarios and builds cannot be changed after creation.
+- The interface is in Russian or English; the user chooses. The theme `system` follows the device.
+- Before starting a build, if the warnings contain `use-not-found` or `selection-lost` and the config has no TUN inbound, the client says that traffic will not go through the proxy and asks whether to start.
+- Editing a source keeps the settings the screen does not show (`user_agent`, `hwid`, `headers`).
 
 - At most one proxy session and one latency test exist at a time. No proxy core outlives the application.
 - TUN needs rights. Windows: the application offers to restart itself as administrator. Linux: it never runs as root; after a failed start it shows the `setcap` command for the binary. macOS: it explains that TUN needs a start with administrator rights from a terminal.

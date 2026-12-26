@@ -15,6 +15,7 @@ Turns decoded subscriptions, a scenario and templates into a config or links, an
 
 ## Interfaces
 - `Build(ctx, Request) (Result, error)` and `Check(Scenario) error`: [spec 3.1](../docs/spec.md#31-core-api).
+- `Nodes(ctx, Request, expressions) (NodeList, error)`: the available nodes of a request, [spec 3.1](../docs/spec.md#31-core-api).
 - Probe (`core/probe`): the tags to test, the probe config and the exclusion of outbounds: [spec 12.2](../docs/spec.md#122-latency-test).
 - Formats and compatibility limits: [spec 9](../docs/spec.md#9-export).
 
@@ -36,6 +37,7 @@ Turns decoded subscriptions, a scenario and templates into a config or links, an
 - COR-11: types and warning codes shared by the packages are declared in `core/model`; package `core` only aliases them.
 - COR-12: an Xray balancer has the `leastPing` strategy unless the scenario sets another (ADR-0006).
 - COR-13: an inbound or routing rule is added only when `use` selects an existing outbound (ADR-0009).
+- COR-14: `Nodes` gives the same tags as `Build` for the same request.
 
 ## Failure behavior
 - Broken or unsupported link -> warning, the line is skipped.
@@ -48,11 +50,13 @@ Turns decoded subscriptions, a scenario and templates into a config or links, an
 - No nodes, a step matching nothing, unknown property or action -> error.
 - `use` names no outbound -> warning, no inbound or rule is added.
 - DNS failure in `resolve-dns` -> warning, the domain stays.
+- `Nodes`: a wrong expression or an unknown target -> error; no nodes is not an error.
 - Probe: a repeated tag, a balancer without a tag or a part of the config with a wrong JSON type -> error.
 - Probe: a reference to a missing outbound -> ignored, the proxy core judges it.
 
 ## Code map
 - `build.go`: `Build`, the order of the whole generation.
+- `nodes.go`: `Nodes`.
 - `types.go`: aliases of the public types.
 - `model/node.go`: nodes and protocol settings.
 - `model/request.go`: request, result and resolver.

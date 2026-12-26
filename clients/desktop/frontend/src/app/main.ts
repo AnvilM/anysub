@@ -4,6 +4,7 @@ import './styles/tokens.css'
 import './styles/base.css'
 import { VueQueryPlugin, type VueQueryPluginOptions } from '@tanstack/vue-query'
 import { createApp } from 'vue'
+import { i18n } from '@/shared/i18n'
 import App from './App.vue'
 import { router } from './router'
 
@@ -18,4 +19,4 @@ const query: VueQueryPluginOptions = {
   },
 }
 
-createApp(App).use(router).use(VueQueryPlugin, query).mount('#app')
+createApp(App).use(i18n).use(router).use(VueQueryPlugin, query).mount('#app')

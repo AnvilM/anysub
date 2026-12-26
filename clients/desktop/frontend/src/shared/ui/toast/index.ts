@@ -1,1 +1,2 @@
-export { default as UiToast } from './UiToast.vue'
+export { default as ToastHost } from './ToastHost.vue'
+export { useCopied, useToast } from './useToast'

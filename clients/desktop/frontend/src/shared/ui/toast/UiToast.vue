@@ -11,14 +11,13 @@ const props = defineProps<{
   tone: 'success' | 'error'
   message: string
   actionLabel?: string
-  actionLoading?: boolean
 }>()
 const emit = defineEmits<{ close: []; action: [] }>()
 
 const root = useTemplateRef<HTMLElement>('root')
 const hovered = useElementHover(root)
 const { focused } = useFocusWithin(root)
-const paused = computed(() => hovered.value || focused.value || !!props.actionLoading)
+const paused = computed(() => hovered.value || focused.value)
 
 // The time under the pointer or in focus does not count.
 let remaining = props.actionLabel ? ACTION_LIFETIME_MS : LIFETIME_MS
@@ -41,14 +40,7 @@ watch(
   <div ref="root" class="toast" :class="`is-${tone}`" role="status" tabindex="0">
     <component :is="tone === 'error' ? CircleAlert : CircleCheck" class="icon" aria-hidden="true" />
     <span>{{ message }}</span>
-    <UiButton
-      v-if="actionLabel"
-      variant="ghost"
-      size="sm"
-      :loading="actionLoading"
-      :loading-label="actionLabel"
-      @click="emit('action')"
-    >
+    <UiButton v-if="actionLabel" variant="ghost" size="sm" @click="emit('action')">
       {{ actionLabel }}
     </UiButton>
   </div>

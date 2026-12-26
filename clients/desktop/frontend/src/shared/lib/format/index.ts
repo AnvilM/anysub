@@ -1,1 +1,1 @@
-export { dateTime, number, relative } from './format'
+export { number, relative } from './format'

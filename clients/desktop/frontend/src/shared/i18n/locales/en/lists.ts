@@ -1,0 +1,15 @@
+export const lists = {
+  all: "All",
+  links: "Links",
+  find: "Find by name",
+  nothingYet: "Nothing here yet",
+  nothingFound: "Nothing found",
+  reset: "Reset filters",
+  loadFailed: "Couldn’t load",
+  name: "Name",
+  nameHint: "Letters, digits, dot, hyphen and underscore.",
+  nameMissing: "Enter a name.",
+  technical: "Technical details",
+  deleteTitle: "Delete {name}?",
+  undone: "This cannot be undone.",
+}

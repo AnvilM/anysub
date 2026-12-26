@@ -57,16 +57,25 @@ func (s *Store) writeInDir(name string, data []byte) error {
 
 // writeYAML writes a value as YAML. Keys of maps come out sorted.
 func (s *Store) writeYAML(name string, value any) error {
+	data, err := encodeYAML(name, value)
+	if err != nil {
+		return err
+	}
+	return s.writeInDir(name, data)
+}
+
+// encodeYAML encodes one YAML document.
+func encodeYAML(name string, value any) ([]byte, error) {
 	var buffer bytes.Buffer
 	encoder := yaml.NewEncoder(&buffer)
 	encoder.SetIndent(2)
 	if err := encoder.Encode(value); err != nil {
-		return fmt.Errorf("encode %s: %w", name, err)
+		return nil, fmt.Errorf("encode %s: %w", name, err)
 	}
 	if err := encoder.Close(); err != nil {
-		return fmt.Errorf("encode %s: %w", name, err)
+		return nil, fmt.Errorf("encode %s: %w", name, err)
 	}
-	return s.writeInDir(name, buffer.Bytes())
+	return buffer.Bytes(), nil
 }
 
 // WriteResult replaces a result file. Its directory must exist.

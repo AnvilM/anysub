@@ -1,5 +1,7 @@
-// The interface is English only, so the locale is fixed.
-const LOCALE = 'en'
+import { useLanguage } from '@/shared/i18n'
+
+// Read at each call, so that what is rendered follows the language.
+const locale = () => useLanguage().language.value
 
 const TIME_UNITS = [
   ['day', 86_400],
@@ -11,21 +13,12 @@ const TIME_UNITS = [
 const largestUnit = (seconds: number) => TIME_UNITS.find(([, size]) => seconds >= size) ?? TIME_UNITS[3]
 
 export function number(value: number): string {
-  return new Intl.NumberFormat(LOCALE).format(value)
-}
-
-export function dateTime(value: string | number | Date): string {
-  return new Intl.DateTimeFormat(LOCALE, {
-    day: 'numeric',
-    month: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value))
+  return new Intl.NumberFormat(locale()).format(value)
 }
 
 /** The distance from `now` to a date, such as "5 minutes ago". */
 export function relative(date: Date | number, now: number = Date.now()): string {
   const seconds = (Number(date) - now) / 1000
   const [unit, size] = largestUnit(Math.abs(seconds))
-  return new Intl.RelativeTimeFormat(LOCALE).format(Math.trunc(seconds / size), unit)
+  return new Intl.RelativeTimeFormat(locale()).format(Math.trunc(seconds / size), unit)
 }

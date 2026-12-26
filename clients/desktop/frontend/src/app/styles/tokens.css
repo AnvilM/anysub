@@ -34,7 +34,7 @@
   --radius-sm:10px; --radius-md:14px; --radius-lg:18px;
   --radius-xl:24px; --radius-2xl:32px; --radius-full:999px;
 
-  --w-narrow:640px; --w-content:960px; --w-wide:1200px; --gutter:32px;
+  --w-narrow:640px; --w-content:960px; --w-wide:1200px; --gutter:20px;
   --z-header:10; --z-overlay:100; --z-toast:200;
 
   --dur-focus:70ms; --dur-fast:120ms; --dur-base:200ms; --dur-slow:320ms;
@@ -57,4 +57,5 @@
   --teal-fg:#4FD8C6;   --teal-bg:#082A27;   --teal-solid:#22B5A4;
   --scrim:rgb(0 0 0 / .7);
 }
+@media (min-width:640px)  { :root { --gutter:32px; } }
 @media (min-width:1024px) { :root { --gutter:48px; } }

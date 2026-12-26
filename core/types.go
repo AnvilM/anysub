@@ -12,6 +12,7 @@ type (
 	Resolver    = model.Resolver
 	Result      = model.Result
 	NodeInfo    = model.NodeInfo
+	NodeList    = model.NodeList
 	Templates   = model.Templates
 	Scenario    = model.Scenario
 	Step        = model.Step
@@ -55,4 +56,7 @@ const (
 	WarningSelectionLost          = model.WarningSelectionLost
 	WarningScenarioNotApplied     = model.WarningScenarioNotApplied
 	WarningSourceSkipped          = model.WarningSourceSkipped
+	WarningRefMissing             = model.WarningRefMissing
+	WarningGroupEmpty             = model.WarningGroupEmpty
+	WarningSourceNotInBuild       = model.WarningSourceNotInBuild
 )

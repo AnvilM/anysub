@@ -8,7 +8,8 @@ import (
 	"anysub/core/model"
 )
 
-// dedup drops every node equal to an earlier one in all but tag and source.
+// dedup drops every node equal to an earlier one in all but tag, source, name
+// and occurrence.
 func (r *run) dedup() error {
 	seen := make(map[string]bool, len(r.nodes))
 	var failure error
@@ -33,6 +34,7 @@ func (r *run) dedup() error {
 func nodeKey(node *model.Node) (string, error) {
 	key := *node
 	key.Tag, key.Source = "", ""
+	key.Name, key.Occurrence = "", 0
 	data, err := json.Marshal(key)
 	if err != nil {
 		return "", fmt.Errorf("compare nodes: %w", err)

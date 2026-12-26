@@ -2,6 +2,7 @@
 import type { Component } from 'vue'
 import { ChevronRight } from '@/shared/icons'
 import { IconTile } from '@/shared/ui/icon-tile'
+import ListRow from './ListRow.vue'
 
 defineProps<{
   icon: Component
@@ -13,8 +14,8 @@ defineEmits<{ open: [] }>()
 </script>
 
 <template>
-  <li class="row">
-    <button type="button" class="row-button" @click="$emit('open')">
+  <ListRow>
+    <button type="button" class="row-button" data-open @click="$emit('open')">
       <IconTile :hue="hue"><component :is="icon" class="icon icon-md" /></IconTile>
       <span class="row-main">
         <span class="row-title">{{ title }}</span>
@@ -23,12 +24,10 @@ defineEmits<{ open: [] }>()
       <span v-if="$slots.badge" class="state"><slot name="badge" /></span>
       <ChevronRight class="icon chevron" aria-hidden="true" />
     </button>
-  </li>
+  </ListRow>
 </template>
 
 <style scoped>
-.row { display:flex; align-items:center; min-block-size:4.75rem; padding-block:var(--space-2); }
-.row + .row { border-block-start:1px solid var(--border-subtle); }
 .row-button { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; flex:1; align-items:center;
   column-gap:var(--space-4); row-gap:var(--space-2); min-inline-size:0; min-block-size:4.25rem; padding:0;
   border:0; background:none; text-align:start; cursor:pointer; }
@@ -37,7 +36,6 @@ defineEmits<{ open: [] }>()
 .row-title { font-weight:500; }
 .state { grid-column:3; }
 .chevron { grid-column:4; grid-row:1; color:var(--text-tertiary); }
-@media (hover:hover) { .row-button:hover .row-title { text-decoration:underline; text-underline-offset:.2em; } }
 @media (max-width:639px) {
   .row-button { grid-template-columns:auto minmax(0,1fr) auto; }
   .state { grid-column:2; grid-row:2; justify-self:start; }

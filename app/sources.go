@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -16,6 +17,8 @@ type SourceInfo struct {
 	Name    string
 	Updated time.Time // zero = unknown
 	Builds  []string  // builds that use the source, in order
+	Nodes   int       // outbounds of the stored content
+	Ready   bool      // the content is a ready config
 }
 
 // AddSource downloads a subscription and stores the source with its content.
@@ -196,13 +199,35 @@ func (a *App) ListSources() ([]SourceInfo, error) {
 	}
 	var list []SourceInfo
 	for _, name := range sortedNames(sources) {
-		list = append(list, SourceInfo{
+		info := SourceInfo{
 			Name:    name,
 			Updated: sources[name].Updated,
 			Builds:  usersOf(builds, name),
-		})
+		}
+		info.Nodes, info.Ready = a.countNodes(name)
+		list = append(list, info)
 	}
 	return list, nil
+}
+
+// countNodes describes the stored content of a source. Content that cannot be
+// read counts as no outbounds.
+func (a *App) countNodes(name string) (nodes int, ready bool) {
+	data, err := a.Store.Content(name)
+	if err != nil {
+		return 0, false
+	}
+	if json.Valid(data) {
+		return 0, true
+	}
+	list, err := core.Nodes(context.Background(), core.Request{
+		Inputs:   []core.Input{{Source: name, Data: data}},
+		Scenario: core.Scenario{Target: core.TargetLinks},
+	}, nil)
+	if err != nil {
+		return 0, false
+	}
+	return len(list.Nodes), false
 }
 
 // usersOf returns the builds that use the source.

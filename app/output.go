@@ -26,7 +26,7 @@ func (a *App) RunBuild(ctx context.Context, name, use string, dryRun bool) (Outc
 	if !dryRun && build.Output == "" {
 		return outcome, fmt.Errorf("build %q has no output", name)
 	}
-	j, err := a.loadBuild(build)
+	j, err := a.loadBuild(ctx, build)
 	if err != nil {
 		outcome.Warnings = j.warnings
 		return outcome, err

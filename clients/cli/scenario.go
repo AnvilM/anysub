@@ -25,12 +25,12 @@ func (c *cli) scenarioList(args []string) error {
 	if err != nil {
 		return err
 	}
-	names, err := a.ListScenarios()
+	scenarios, err := a.ListScenarios()
 	if err != nil {
 		return err
 	}
-	for _, name := range names {
-		fmt.Fprintln(c.stdout, name)
+	for _, scenario := range scenarios {
+		fmt.Fprintln(c.stdout, scenario.Name)
 	}
 	return nil
 }

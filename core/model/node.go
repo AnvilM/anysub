@@ -46,6 +46,11 @@ type Node struct {
 	// OriginServer is Server as parsed from the subscription.
 	OriginServer string
 
+	// Name is the tag as parsed and Occurrence the 1-based number of the node
+	// among those of its source with this name. Both are empty for a group.
+	Name       string
+	Occurrence int
+
 	VLESS       *VLESS
 	Shadowsocks *Shadowsocks
 	Group       *Group

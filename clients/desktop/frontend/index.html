@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>anysub</title>
     <script>
-      // The system theme until the saved preference is loaded.
+      // The device theme and language until the saved preferences are loaded.
       document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.lang = navigator.languages.map((l) => l.slice(0, 2)).find((l) => l === 'ru' || l === 'en') || 'en';
     </script>
   </head>
   <body>

@@ -38,7 +38,7 @@ const {
 </template>
 
 <style scoped>
-.btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-2);
+.btn { flex:none; display:inline-flex; align-items:center; justify-content:center; gap:var(--space-2);
   min-block-size:var(--control-md); padding:var(--space-2) var(--space-5);
   border:1px solid transparent; border-radius:var(--radius-full); background:transparent;
   font-size:var(--text-label); font-weight:500; line-height:1.3; text-decoration:none;

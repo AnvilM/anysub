@@ -5,6 +5,7 @@
 </template>
 
 <style scoped>
-.actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-2); }
-@media (max-width:639px) { .actions > :deep(*) { flex:1; } }
+.actions { display:flex; flex-wrap:nowrap; justify-content:flex-end; gap:var(--space-2); }
+.actions :deep(.danger) { margin-inline-end:auto; color:var(--error-fg); }
+@media (max-width:639px) { .actions { gap:var(--space-1); } }
 </style>

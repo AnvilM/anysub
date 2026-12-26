@@ -1,32 +1,50 @@
 <script setup lang="ts" generic="T extends string">
 import { useId } from 'vue'
 
-defineProps<{ options: { value: T; label: string }[]; label: string }>()
+defineProps<{
+  options: { value: T; label: string }[]
+  label: string
+  /** Show the label above the track. */
+  caption?: boolean
+  /** Buttons that switch the sections of a page, not radios for a value. */
+  tabs?: boolean
+}>()
 const model = defineModel<T>({ required: true })
 const name = useId()
 </script>
 
 <template>
-  <fieldset class="segmented" :aria-label="label">
-    <label v-for="option in options" :key="option.value">
-      <input v-model="model" type="radio" :name="name" :value="option.value" />
-      <span>{{ option.label }}</span>
-    </label>
-  </fieldset>
+  <div class="wrap">
+    <span v-if="caption" :id="`${name}-caption`" class="t-label">{{ label }}</span>
+    <div
+      class="seg"
+      :role="tabs ? 'group' : 'radiogroup'"
+      :aria-label="caption ? undefined : label"
+      :aria-labelledby="caption ? `${name}-caption` : undefined"
+    >
+      <template v-for="option in options" :key="option.value">
+        <button v-if="tabs" type="button" :aria-pressed="model === option.value" @click="model = option.value">
+          {{ option.label }}
+        </button>
+        <label v-else>
+          <input v-model="model" type="radio" :name="name" :value="option.value" />
+          {{ option.label }}
+        </label>
+      </template>
+    </div>
+  </div>
 </template>
 
 <style scoped>
-.segmented { display:flex; gap:var(--space-1); min-inline-size:0; padding:var(--space-1); margin:0; border:0;
-  background:var(--bg-subtle); border-radius:var(--radius-full); }
-.segmented label { flex:1; position:relative; cursor:pointer; }
-.segmented input { position:absolute; opacity:0; }
-.segmented span { display:grid; place-items:center; min-block-size:var(--control-sm);
-  padding-inline:var(--space-4); border:2px solid transparent; border-radius:var(--radius-full);
-  font-size:var(--text-label); font-weight:500; }
-.segmented input:checked + span { background:var(--bg-surface); border-color:var(--text-primary); }
-.segmented input:focus-visible + span { outline:3px solid var(--accent); outline-offset:2px; }
-@media (max-width:439px) {
-  .segmented { max-inline-size:100%; overflow-x:auto; }
-  .segmented span { padding-inline:var(--space-2); font-size:var(--text-meta); white-space:nowrap; }
-}
+.wrap { display:flex; flex-direction:column; gap:var(--space-2); min-inline-size:0; }
+.seg { display:flex; gap:var(--space-1); padding:var(--space-1); background:var(--bg-subtle);
+  border-radius:var(--radius-full); overflow-x:auto; }
+.seg label, .seg button { flex:1 0 auto; position:relative; display:flex; justify-content:center; align-items:center;
+  min-block-size:var(--control-sm); padding-inline:var(--space-3); border:0; border-radius:var(--radius-full);
+  background:none; cursor:pointer; white-space:nowrap; }
+.seg input { position:absolute; opacity:0; }
+.seg label:has(:checked), .seg button[aria-pressed="true"] { background:var(--bg-surface); font-weight:500; }
+/* The track clips what leaves it, so the ring is drawn inside. */
+.seg label:has(:focus-visible), .seg button:focus-visible { outline:3px solid var(--accent); outline-offset:-3px; }
+@media (max-width:439px) { .seg label, .seg button { font-size:var(--text-meta); padding-inline:var(--space-2); } }
 </style>

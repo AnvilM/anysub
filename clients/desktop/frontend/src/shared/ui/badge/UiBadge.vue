@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { type Severity, severityIcon } from './severity'
+import { Check, CircleAlert } from '@/shared/icons'
 
 /** Without a tone the badge is neutral and has no icon. */
-defineProps<{ tone?: Severity }>()
+defineProps<{ tone?: 'success' | 'info' | 'warning' | 'error' }>()
 </script>
 
 <template>
   <span class="badge" :class="tone && `is-${tone}`">
-    <component :is="severityIcon[tone]" v-if="tone" class="icon" aria-hidden="true" />
+    <component :is="tone === 'error' ? CircleAlert : Check" v-if="tone" class="icon" aria-hidden="true" />
     <slot />
   </span>
 </template>

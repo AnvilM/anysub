@@ -5,8 +5,8 @@ What the program does is in [spec.md](spec.md). This file holds the order of wor
 ## Status
 
 - Done: step 1, [Core](#core); step 2, [App, CLI, Xray and links](#app-cli-xray-and-links); step 3, [Engines and latency test](#engines-and-latency-test).
+- Implemented, waiting for the owner's check: [step 4a](#step-4a), the client scenario, and step 4, [Desktop UI](#desktop-ui).
 - Versions and formats are settled: [README.md](../README.md#versions).
-- Current step: step 4, [Desktop UI](#desktop-ui). The client is started anew on Vue: only the base exists, the screens are not designed yet.
 
 ## How a step is done
 
@@ -80,22 +80,41 @@ Status: done.
   - one deliberately broken node gets its own error, its dependents too, and the others are measured;
   - no UUID, password or key appears in logs or errors.
 
+### Client scenario
+
+Scope: spec section [4.6](spec.md#46-client-scenario) and `core.Nodes` of section [3.1](spec.md#31-core-api).
+
+#### Step 4a
+
+Status: implemented, waiting for the owner's check.
+
+- `core`: `Name`, `Occurrence`, `Security`, `Transport` of nodes; `Nodes`; three warning codes.
+- `app`: the types, the generator, its place in `loadScenario`, editor use cases.
+- `adapters`: storage of client scenarios and the text of a generated scenario.
+- `cli`: both kinds in `scenario list` and `scenario check`; the new fields in JSON output.
+- Owner check:
+  - the ordinary scenarios of [spec section 13](spec.md#13-worked-example) give the bytes shown there;
+  - a client scenario builds with sing-box and Xray and passes validation;
+  - `all` with an exclusion takes a new node after an update, `only` does not;
+  - a renamed node gives `ref-missing`; an empty group gives `group-empty`;
+  - a missing `use` or route target fails the build and keeps the old file.
+
 ### Desktop UI
 
 Scope: Wails v3 client with a Vue frontend over `app`, with the same YAML files. Spec sections [4.5](spec.md#45-desktopyaml), [12.4](spec.md#124-desktop-ui-wails-v3).
 
 #### Step 4
 
-Status: in progress.
+Status: implemented, waiting for the owner's check.
 
-- Base: a Wails v3 project with a Vue frontend, the design system and shared components. Done.
-- Design of the screens: comes from the owner.
-- Services over `app`, the screens, the DNS cache of `adapters/dns`.
+- A Wails v3 project with a Vue frontend, the design system and shared components.
+- Services over `app`, the screens in Russian and English, the DNS cache of `adapters/dns`. Notes: [implementation-notes.md](../clients/desktop/docs/implementation-notes.md).
 - Owner check:
   - `go mod tidy` in `clients/desktop`, then `wails3 build`; the CLI still builds;
   - the CLI and the application see the same sources, builds and selection;
   - quitting and a termination signal leave no core process;
-  - no secret appears in logs or errors.
+  - no secret appears in logs or errors;
+  - both themes and both languages in all three layouts.
 
 ### Android prototype
 

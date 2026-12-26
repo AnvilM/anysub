@@ -48,11 +48,9 @@ func (r *run) process() error {
 	if err := r.ctx.Err(); err != nil {
 		return err
 	}
-	if err := r.dedup(); err != nil {
+	if _, err := r.prepare(); err != nil {
 		return err
 	}
-	assignTags(r.nodes, r.options.Reserved)
-	r.dropUnsupported()
 	if err := r.filter(); err != nil {
 		return err
 	}
@@ -61,6 +59,30 @@ func (r *run) process() error {
 	}
 	r.warnInsecure()
 	return r.ctx.Err()
+}
+
+// prepare makes the set of outbounds that a scenario works on: without
+// duplicates, with unique tags and without the nodes the target refuses, which
+// it returns.
+func (r *run) prepare() ([]*model.Node, error) {
+	if err := r.dedup(); err != nil {
+		return nil, err
+	}
+	assignTags(r.nodes, r.options.Reserved)
+	return r.dropUnsupported(), nil
+}
+
+// Available runs the stages that decide which parsed nodes a scenario of the
+// target can use. It changes the nodes given.
+//
+// INV COR-14: it shares these stages with Run, so both give the same tags.
+func Available(ctx context.Context, target model.Target, nodes []*model.Node, reserved []string) (
+	kept, unsupported []*model.Node, warnings []model.Warning, err error) {
+	r := &run{ctx: ctx, scenario: &Scenario{target: target}, options: Options{Reserved: reserved}, nodes: nodes}
+	if unsupported, err = r.prepare(); err != nil {
+		return nil, nil, r.warnings, err
+	}
+	return r.nodes, unsupported, r.warnings, ctx.Err()
 }
 
 func (r *run) warn(code model.WarningCode, node *model.Node, message string) {

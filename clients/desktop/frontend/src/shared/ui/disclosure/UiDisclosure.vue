@@ -3,8 +3,8 @@ import { ChevronDown } from '@/shared/icons'
 
 defineProps<{
   title: string
-  /** The title is a card heading of this level. */
-  heading?: 'h3'
+  /** The title is a card heading. */
+  heading?: 'h2'
   /** No divider above. */
   plain?: boolean
 }>()
@@ -28,7 +28,8 @@ defineProps<{
   min-block-size:var(--control-md); cursor:pointer; list-style:none; }
 .more summary::-webkit-details-marker { display:none; }
 .more.plain { border-block-start:0; }
-.more summary h3 { margin:0; }
+.more summary h2 { margin:0; font-size:var(--text-h3); line-height:1.3; }
+.more.plain summary { min-block-size:var(--control-sm); }
 .more summary .icon { transition:transform var(--dur-base) var(--ease-out); }
 .more[open] summary .icon { transform:rotate(180deg); }
 .content { display:flex; flex-direction:column; gap:var(--space-3); padding-block-end:var(--space-2); }

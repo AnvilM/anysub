@@ -3,7 +3,7 @@
 </template>
 
 <style scoped>
-.skeleton { position:relative; overflow:hidden; inline-size:100%; block-size:6rem;
+.skeleton { position:relative; overflow:hidden; inline-size:100%; block-size:5rem;
   background:var(--bg-subtle); border-radius:var(--radius-lg); }
 .skeleton::after { content:""; position:absolute; inset:0; transform:translateX(-100%);
   background:linear-gradient(90deg,transparent,var(--bg-hover),transparent);

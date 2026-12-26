@@ -16,17 +16,11 @@ button,input,select,textarea { font:inherit; color:inherit; }
 .icon { inline-size:var(--icon-sm); block-size:var(--icon-sm); flex:none; }
 .icon-md { inline-size:var(--icon-md); block-size:var(--icon-md); }
 .icon-lg { inline-size:var(--icon-lg); block-size:var(--icon-lg); }
-.container { inline-size:100%; max-inline-size:calc(var(--w-content) + 2 * var(--gutter));
-  margin-inline:auto; padding-inline:var(--gutter); }
-.container.is-narrow { max-inline-size:calc(var(--w-narrow) + 2 * var(--gutter)); }
-.container.is-wide { max-inline-size:calc(var(--w-wide) + 2 * var(--gutter)); }
 .stack { display:flex; flex-direction:column; gap:var(--space-5); }
 :root { --scrollbar-size:.5rem; --scrollbar-thumb:color-mix(in srgb, var(--text-tertiary) 35%, transparent); }
-/* Standard properties only where the pseudo-elements are unknown: they would override them. */
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width:thin; scrollbar-color:var(--scrollbar-thumb) transparent; }
 }
-/* Touch devices keep their own overlay scrollbars. */
 @media (hover:hover) and (pointer:fine) {
   ::-webkit-scrollbar { inline-size:var(--scrollbar-size); block-size:var(--scrollbar-size); }
   ::-webkit-scrollbar-track,::-webkit-scrollbar-corner { background:transparent; }
@@ -37,6 +31,7 @@ button,input,select,textarea { font:inherit; color:inherit; }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none !important; transition-duration:.01ms !important; }
 }
-
-html { overscroll-behavior:none; }
-html,body,#app { block-size:100%; }
+html { scrollbar-gutter:stable; }
+h1:focus,h1:focus-visible,.main:focus-visible { outline:none; }
+[hidden] { display:none !important; }
+svg.icon { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }

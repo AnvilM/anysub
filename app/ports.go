@@ -1,6 +1,10 @@
 package app
 
-import "context"
+import (
+	"context"
+
+	"anysub/core"
+)
 
 // Store keeps sources, builds, scenarios, settings, templates, subscription
 // contents and results. A missing list is empty.
@@ -23,12 +27,18 @@ type Store interface {
 	ParseScenario(name string, data []byte) (ScenarioFile, error)
 	SaveScenarioData(name string, data []byte) error
 	DeleteScenario(name string) error
+	// ClientScenarios returns the names of the stored client scenarios in
+	// order.
+	ClientScenarios() ([]string, error)
+	ClientScenario(name string) (ClientScenario, error)
+	SaveClientScenario(name string, s ClientScenario) error
+	DeleteClientScenario(name string) error
+	// FormatScenario writes a scenario in the text form of a scenario file.
+	FormatScenario(s core.Scenario, templates TemplatePaths) ([]byte, error)
 	Template(path string) ([]byte, error)
 	// Templates returns the paths of the stored templates in order, such as
 	// templates/xray/x.json.
 	Templates() ([]string, error)
-	SaveTemplate(path string, data []byte) error
-	DeleteTemplate(path string) error
 	Content(source string) ([]byte, error)
 	SaveContent(source string, data []byte) error
 	// DeleteContent succeeds if there is no content.

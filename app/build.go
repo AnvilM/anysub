@@ -79,15 +79,14 @@ func (j *job) setContents(contents []sourceContent, total int) error {
 	return nil
 }
 
-// loadBuild loads the scenario, the templates and the stored content of the
-// sources of a build. The job is returned also with an error, for its warnings.
-func (a *App) loadBuild(build BuildSpec) (*job, error) {
+// loadBuild loads the stored content of the sources of a build, then its
+// scenario. The job is returned also with an error, for its warnings.
+func (a *App) loadBuild(ctx context.Context, build BuildSpec) (*job, error) {
 	j := &job{resolver: cached(a.Resolver)}
-	var err error
-	if j.scenario, j.templates, err = a.loadScenario(build.Scenario); err != nil {
+	if err := a.loadSources(j, build.Sources); err != nil {
 		return j, err
 	}
-	return j, a.loadSources(j, build.Sources)
+	return j, a.loadScenario(ctx, j, build.Scenario, build.Sources)
 }
 
 // loadSources adds the stored content of the sources to the job.
@@ -120,21 +119,76 @@ func (a *App) loadSources(j *job, names []string) error {
 	return j.setContents(contents, len(names))
 }
 
-// loadScenario loads a scenario and the templates its target takes. An empty
-// name stands for the default scenario.
-func (a *App) loadScenario(name string) (core.Scenario, core.Templates, error) {
+// loadScenario adds the scenario and the templates its target takes to a job
+// that holds the content of the sources. An empty name stands for the default
+// scenario. A client scenario is turned into a scenario here.
+func (a *App) loadScenario(ctx context.Context, j *job, name string, sources []string) error {
 	if name == "" {
-		return defaultScenario(), core.Templates{}, nil
+		j.scenario = defaultScenario()
+		return nil
 	}
-	file, err := a.Store.Scenario(name)
+	client, err := a.scenarioKind(name)
 	if err != nil {
-		return core.Scenario{}, core.Templates{}, err
+		return err
 	}
-	templates, err := a.loadTemplates(file)
+	if !client {
+		file, err := a.Store.Scenario(name)
+		if err != nil {
+			return err
+		}
+		if j.templates, err = a.loadTemplates(file); err != nil {
+			return fmt.Errorf("scenario %q: %w", name, err)
+		}
+		j.scenario = file.Scenario
+		return nil
+	}
+	stored, err := a.Store.ClientScenario(name)
 	if err != nil {
-		return core.Scenario{}, core.Templates{}, fmt.Errorf("scenario %q: %w", name, err)
+		return err
 	}
-	return file.Scenario, templates, nil
+	if err := a.applyClientScenario(ctx, j, stored, sources); err != nil {
+		return fmt.Errorf("client scenario %q: %w", name, err)
+	}
+	return nil
+}
+
+// applyClientScenario generates the scenario of the job from a client
+// scenario. A ready config is output as is, so nothing is generated for it.
+func (a *App) applyClientScenario(ctx context.Context, j *job, s ClientScenario, sources []string) error {
+	if problems := validateClientScenario(s); len(problems) > 0 {
+		return problems[0]
+	}
+	var err error
+	j.scenario = core.Scenario{Target: s.Target}
+	j.templates, err = a.loadTemplates(ScenarioFile{Scenario: j.scenario, Templates: s.Templates})
+	if err != nil || j.ready != nil {
+		return err
+	}
+	list, err := core.Nodes(ctx, core.Request{
+		Inputs:    j.inputs,
+		Scenario:  j.scenario,
+		Templates: j.templates,
+	}, filterExpressions(s))
+	if err != nil {
+		j.warnings = append(j.warnings, list.Warnings...)
+		return err
+	}
+	problems, err := reservedProblems(s, j.templates.Base)
+	if err != nil {
+		return err
+	}
+	scenario, warnings, err := generate(s, sources, list)
+	if err == nil && len(problems) > 0 {
+		err = problems[0]
+	}
+	if err != nil {
+		// Without a build the warnings of core do not come again.
+		j.warnings = append(append(j.warnings, list.Warnings...), warnings...)
+		return err
+	}
+	j.warnings = append(j.warnings, warnings...)
+	j.scenario = scenario
+	return nil
 }
 
 // loadTemplates reads the templates that the target of a scenario takes.

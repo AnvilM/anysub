@@ -42,4 +42,16 @@ type NodeInfo struct {
 	Members      []string // urltest only
 	Selected     bool
 	OriginServer string // address from the subscription; empty for urltest
+	Name         string // tag as parsed, before any " #n" suffix; empty for urltest
+	Occurrence   int    // 1-based number among the nodes of the source with this Name
+	Security     string // SecurityTLS, SecurityReality or empty
+	Transport    string // TransportWS, TransportXHTTP or empty
+}
+
+// NodeList is what a build of a request could use.
+type NodeList struct {
+	Nodes       []NodeInfo // in output order
+	Matches     [][]string // for each expression, the tags it matches, in node order
+	Unsupported []NodeInfo // dropped by the compatibility filter
+	Warnings    []Warning
 }

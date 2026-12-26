@@ -1,8 +1,8 @@
 ---
 title: "Clearway Design System"
-version: 1.7.0-anysub
+version: 2.0.0-anysub
 status: authoritative
-language: en (identifiers and code — en)
+language: en (document, identifiers and code); interface — ru, en
 audience: [LLM coding agents, frontend engineers, designers]
 platform: "anysub desktop client (Wails v3, system webview)"
 stack_assumed: "framework-agnostic: CSS custom properties + plain CSS classes; API examples in TypeScript"
@@ -11,7 +11,7 @@ themes: [light, dark]
 compliance: "WCAG 2.2 AA"
 ---
 
-# Clearway Design System — v1.7
+# Clearway Design System — v2.0
 
 > **In one line.** A precise, mostly neutral interface in the spirit of Vercel with a few deliberate spots of color, spacious, large and softly rounded: there are few elements on screen, and each one is easy to see and press.
 
@@ -69,7 +69,10 @@ compliance: "WCAG 2.2 AA"
 | Minimum hit area | **44 × 44 px** |
 | Icons | **20 / 24 / 32 px**, stroke 2; nothing below 20 |
 | Badge | height **32 px** |
-| Radii | buttons and chips — pill · fields **14** · cards **24** · overlays **32** |
+| Radii | buttons and chips — pill · fields **14** · rows **18** · cards **24** · dialogs **32** |
+| Page gutter | **20** · **32** from 640 · **48** from 1024 |
+| Layouts | ≥ 1024 sidebar · 640–1023 collapsed sidebar · < 640 bottom navigation |
+| Languages | `ru`, `en`; strings only in the catalogs |
 | Main action | `Button primary` (black or white), **one per screen** |
 | Accent | blue: focus, links, selection, progress. Not a decorative background |
 | Decorative color | `violet`, `pink`, `teal`: marks categories and content, never actions or statuses. **≤ 2 hues per screen** (§3.1.1) |
@@ -85,8 +88,9 @@ compliance: "WCAG 2.2 AA"
 
 ### 1.1 Context and assumptions
 The interface of the anysub desktop client: proxy subscriptions, builds, running a proxy core and latency tests. Behavior is in [the spec](../../../docs/spec.md); this document covers only the look and the interaction.
-- A desktop window, not a web site: default 1100 × 760, minimum 640 × 480. There is no phone layout.
-- The only language is English.
+- A desktop window: default 1100 × 760, minimum 640 × 480.
+- Three layouts: ≥ 1024 (expanded sidebar), 640–1023 (collapsed sidebar), < 640 (bottom navigation; 200% zoom reaches it).
+- Two interface languages, Russian (`ru`) and English (`en`).
 - Light and dark themes are equal.
 - Data comes from Go through Wails bindings: loading and errors are normal states.
 
@@ -172,7 +176,7 @@ Two levels: **semantic** (`--bg-surface`, changed by theme) and **scales** (`--s
 |---|---|---|---|
 | Neutral | grays, black, white | structure | everything by default, including `primary` |
 | Accent | blue | "can I interact, what is selected" | links, focus, selection, progress |
-| Status | green, amber, red, blue | "what state is it in" | status badges, banners, field errors |
+| Status | green, amber, red, blue | "what state is it in" | status badges, notes, field errors |
 | Decorative | violet, pink, teal | "what kind of thing is this" | `IconTile`, `Avatar`, tinted `Card`, charts |
 
 Rules:
@@ -193,6 +197,8 @@ Rules:
 | `.t-body` | **17** / 1.6 | 400 | body text |
 | `.t-label` | **16** / 1.4 | 500 | buttons, labels, navigation |
 | `.t-meta` | **15** / 1.5 | 400–500 | metadata, badges, hints |
+
+`.sub`, the sentence under a page title, is body text in `--text-secondary`, at most 68ch; it is not `.t-meta`.
 
 - Weights: only 400, 500, 600.
 - Numbers in tables and metrics: `font-variant-numeric: tabular-nums`.
@@ -255,12 +261,15 @@ Border 1 px. Focus is always visible, and its shape follows the element:
 
 ### 3.9 Grid
 
-| Window width | Columns | Page margins |
+| Window width | Shell | Gutter (`--gutter`) |
 |---|---|---|
-| 640–1023 | 2 | 32 |
-| ≥ 1024 | up to 3 (metrics — 4) | 48 |
+| < 640 | one column, navigation fixed at the bottom | 20 |
+| 640–1023 | sidebar 84 (collapsed by default) + content | 32 |
+| ≥ 1024 | sidebar 264 + content | 48 |
 
-Containers: `--w-narrow` 640 (forms), `--w-content` 960 (default), `--w-wide` 1200 (tables, dashboards).
+`.main` is at most `--w-wide` plus two gutters, centered, padded `--space-7` × `--gutter`. `.page` is at most `--w-content`, centered, and is a size container.
+- `.cols`: two columns when the **page container** is at least 720 wide, otherwise one.
+- Settings grid: one column; two from a 1024 viewport, aligned to the start.
 
 ---
 
@@ -279,7 +288,11 @@ Containers: `--w-narrow` 640 (forms), `--w-content` 960 (default), `--w-wide` 12
 | `MO-press` | `scale(.97)`, fast |
 | `MO-field-focus` | field focus and blur: `border-color` + `box-shadow`, `--dur-focus`, `ease-out` |
 | `MO-pop` | menu, dialog: opacity + `scale(.96→1)`, base |
+| `MO-sheet` | dialog below 640: `translateY(100%→0)`, slow |
 | `MO-toast` | `translateY(12px→0)` + opacity, base |
+| `MO-drawer` | grid row `0fr→1fr`, base |
+| `MO-turn` | disclosure chevron rotates 180°, base |
+| `MO-slide` | switch thumb and shell column change, base |
 | `MO-shimmer` | skeleton highlight via `translateX` |
 
 ### 4.4 Reduced motion
@@ -323,7 +336,7 @@ With `prefers-reduced-motion: reduce`, disable movement, scaling and shimmer; sw
 | pressed | `MO-press` |
 | disabled | `opacity: .45`, `cursor: not-allowed`; the reason is written nearby |
 | loading | `aria-busy="true"`, repeated presses are ignored |
-| selected | fill **and** a checkmark or indicator, not color alone |
+| selected | fill **and** a checkmark or indicator, not color alone. `SegmentedControl` is the exception: a surface fill and weight 500 |
 | error | color + icon + text, `aria-invalid="true"` |
 
 Components do not set their own outer margins: the parent controls spacing through `gap`.
@@ -381,16 +394,17 @@ Error: `aria-invalid="true"`; in `.field-msg.is-error`, a 20 `circle-alert` icon
 A native 24 px input inside `<label class="choice">`; the whole row is clickable.
 
 ### 6.7 Switch — `.switch`
-`<input type="checkbox" role="switch">`. Only for settings applied instantly. The label describes the "on" state.
+`<input type="checkbox" role="switch">`. For settings applied instantly and for membership inside a draft form that has a "Save". The label describes the "on" state.
 
-### 6.8 SegmentedControl — `.segmented`
-2–4 short options built on radio inputs. It MAY switch the sections of a page.
+### 6.8 SegmentedControl — `.seg`
+A pill track on `--bg-subtle` with padding `--space-1`, scrolling sideways when it does not fit. Items are at least `--control-sm` high. The selected item has a `--bg-surface` fill and weight 500, no border and no checkmark. Focus: a 3 px accent outline on the item. Below 440 the items use `--text-meta` and `--space-2` inline padding.
+Two modes with one look: radio inputs for a value, buttons with `aria-pressed` for page tabs.
 
 ### 6.9 Chip — `.chip`
-A filter: `<button aria-pressed>`, height 44; selected — checkmark + inverted fill. No more than 5 in a row.
+A filter: `<button aria-pressed>`, height 44; selected — a `check` icon before the label and an inverted fill. No more than 5 in a row.
 
 ### 6.10 Badge — `.badge`
-A status, not a button. Height **32**, text 15/500, an optional 20 status icon before the word. Variants `.is-success|warning|error|info`. Always contains a word: "Error", not just a red dot. Badges do not take decorative hues, so a colored badge always means a state.
+A status, not a button. Height **32**, text 15/500. A toned badge has a 20 icon before the word: `check` for success, warning and info, `circle-alert` for error. Variants `.is-success|warning|error|info`. Always contains a word: "Error", not just a red dot. Badges do not take decorative hues, so a colored badge always means a state.
 
 A badge without a variant is neutral and has no icon; it names a state that needs no severity (a disabled key).
 
@@ -399,39 +413,33 @@ Radius 24, padding 24/32, `--border-subtle` border, no shadow. A clickable card 
 
 `.card.is-tinted.hue-*` is a highlighted card: tinted background, no border. At most one per screen, for the block that should be noticed first (onboarding, a featured item). Not for forms, errors or warnings.
 
-### 6.12 ListRow — `.row`
-Height ≥ 76: [24 icon, 44 `IconTile` or 44 avatar] · title 17/500 + description 15 · on the right a badge **or** a value **or** an action. Rows are combined into a `.list` inside a card, with a divider above every row but the first. Below 640 a row wraps.
-
-A row MAY hold a meter below its description.
-
-A row MAY be a full-width `<button>` with a trailing 20 `chevron-right`; its title underlines on hover. Below 640 its badge moves under the title.
+### 6.12 ListRow and ObjectRow — `.row`
+Rows are tinted cards, not divided lines. The list is a column with a `--space-3` gap inside a `.card.list` (padding `--space-3`). A row is on `--bg-subtle`, radius `--radius-lg`, at least 5rem high, padded `--space-3` × `--space-5`; hover `--bg-hover` only with `(hover:hover)`. The whole row is clickable: a press on its padding opens the row's button.
+- **ListRow:** `IconTile` · title 17/500 + description 15 · badge · 20 `chevron-right`. Below 640 the badge goes under the text.
+- **ObjectRow** (builder): a main button `.open` (title 500, meta `.t-meta`), at most one action button and one `chevron-right`. A dim row (`is-dim`) uses `--text-tertiary` and normal weight.
+- **Group row** `.row.grp`: a grip `.handle` (`grab`, `touch-action:none`, at least 1.5rem wide), the main button and a ghost `more-v` icon button that opens the Menu.
 
 ### 6.13 Tabs
-2–5 sections, height 52, 3 px indicator. `role="tablist"`, arrow keys switch tabs. No counters on every tab. With 2–4 sections, a `SegmentedControl` MAY switch them instead (§6.8).
+Page sections are a `SegmentedControl` in button mode (§6.8).
 
-### 6.14 Disclosure
-Native `<details>/<summary>`, summary ≥ 52 px with a 24 chevron. The title MAY be a card heading; such a disclosure has no divider.
+### 6.14 Disclosure — `.more`
+Native `<details>/<summary>`; the summary is at least `--control-md` high (`--control-sm` in `.plain`) with a chevron that turns 180° when open. A card disclosure (`details.card.more.plain`) has a heading as its summary title and no divider.
 
 ### 6.15 Dialog — `.dialog`
-`<dialog>` + `showModal()`. Centered, width ≤ 520. Radius 32. A title, 1–2 sentences, ≤ 2 buttons (the entity dialog below has its own content and actions), a 44 close button. `Esc` closes, focus returns. A modal on top of a modal is forbidden.
+`<dialog>` + `showModal()`. Width ≤ 520, radius 32, centered. A header (`.head`: h3 title and a 44 close button), the content (`.body`) and the action row (`.actions`). One `primary` button.
+- **Destructive action:** at the start of the action row, `--error-fg`, `margin-inline-end:auto`.
+- **Tall dialog** `.dialog.is-tall`: constant height `min(40rem, 92dvh)`; header and actions never move, the body scrolls with a stable gutter. It is the card of one object. Operations that keep it open sit in the "Technical details" Disclosure as full-width `secondary` buttons with an icon, together with its CopyFields.
+- **Bottom sheet below 640:** full width, rounded top corners, `MO-sheet`, bottom padding includes `env(safe-area-inset-bottom)`; a tall dialog is 92dvh.
+- **Stacking:** a dialog may open over a dialog in the membership flow of a group (menu → subscription window, menu → "Add subscription"). `Esc` closes the top one only; focus returns to what opened it.
 
-**Entity dialog** — `.dialog.is-tall`: the card of one object.
-- Constant height: `min(40rem, 92dvh)`. Opening a `Disclosure` does not change it.
-- The header and the action row never move; only the body scrolls, with `scrollbar-gutter: stable`.
-- The name of the object is edited in a field of this dialog; there is no separate rename dialog.
-- The fixed bottom area holds the action row.
-- Operations on the object that keep the dialog open (a check, a token replacement) are in the "Technical details" `Disclosure`, together with its CopyFields: full-width `secondary` buttons with an icon, never `primary`.
-- The action row holds up to 3 actions on one line: destructive ghost (`--error-fg`) at the start; "Cancel" ghost (when the dialog has one) and `primary` "Save" at the end. The line never wraps; a button label MAY wrap.
+**Scrollbars** are the thin ones of `base.css` everywhere; a component does not restyle them.
 
-**Scrollbars** are the thin ones of `base.css` everywhere; a component does not restyle them. Touch devices keep their own.
+### 6.16 Menu — `.gm`
+A popup under its row: inline end `--space-4`, top `calc(100% - var(--space-3))`, at least 13rem wide, padding `--space-2`, `--bg-surface`, a `--border-subtle` border, radius `--radius-lg`, `--shadow-float`. Items are ghost small buttons aligned to the start with `role="menuitem"`. `Esc` closes it and returns focus to the opener. WAI-ARIA Menu Button pattern.
 
-### 6.16 Menu
-Items 48 px, 20 icon optional, ≤ 7 items. The destructive action goes last, `--error-fg`. WAI-ARIA Menu Button pattern.
-
-### 6.17 Toast and Banner
-- **Toast** `.toast`: a brief result, 5 s, pauses on hover and focus, no more than 1 at a time. Centered above the bottom edge (`--space-9`); the error toast is tinted `--error-bg`. `role="status"`. With an "Undo" action — 8 s; the action is also available another way.
-- **Banner** `.banner`: a persistent message in the page flow; icon + text + ≤ 1 action. Tones: error, success, warning. The action stands on the right; below 640 it takes its own full-width line.
-- Do not show errors that require action in a toast.
+### 6.17 Toast and Note
+- **Toast** `.toast`: a brief result, 5 s, 8 s with "Undo" (a ghost small button by the text). One at a time, pausing on hover and focus. It is placed inside the topmost open `<dialog>` if there is one, otherwise in `body`, so it shows above a modal. An error toast is tinted `--error-bg`. Do not put errors that require action in a toast.
+- **Note** `.note`: a persistent message in the page flow; a 20 `circle-alert` icon and text on a tone (`is-error`, `is-warning`, `is-info`), radius `--radius-lg`. `role="alert"` for errors, `role="note"` otherwise. It may hold one small `secondary` button at the end; below 640 the button takes its own full-width line.
 
 ### 6.18 Tooltip
 Supplementary explanation only, 15 px text. Important information in a tooltip is forbidden.
@@ -439,15 +447,15 @@ Supplementary explanation only, 15 px text. Important information in a tooltip i
 ### 6.19 Skeleton, Spinner, Progress
 `.skeleton` matches the height of the real content. `.spinner` 24 px — only inside buttons and small areas. `<progress>` 12 px high with a label.
 
-**Meter** `.meter`: a compact `<progress>` for an amount against its limit inside a row or a card. 6 px high, neutral fill; a meter of a limit takes the `--warning-fg` fill when the value reaches the limit. It has an `aria-label`, and the value is written in words next to it.
+### 6.20 EmptyState and ErrorState — `.card.state`
+A card with a 32 icon, an h3 title, one sentence and one button, centered. Empty says what to do; "Nothing found" offers "Reset filters"; an error has a `circle-alert` icon and offers "Retry". Loading shows skeletons shaped like the rows.
 
-### 6.20 EmptyState and ErrorState — `.state`
-32 icon → h3 title → one sentence → one button, centered in a card. Empty says what to do; Error says what happened and offers "Retry"; loading shows skeletons in place of the button.
-
-### 6.21 App chrome
-- **Sidebar**: 264 px expanded, 84 px collapsed (icons only, each item keeps its name as `title`); 48 px items with a 24 icon, ≤ 5, no nested levels. It is collapsed by default below 1024. The foot holds the theme control.
-- No header bar, bottom navigation or account controls. The window frame and title belong to the system.
-- The sidebar is created in `widgets/` together with the first pages.
+### 6.21 App shell
+- **Grid** `.app`: `264px` and the content; collapsed (from 640) `84px`; the column change takes `--dur-base`. `.main` is focusable (`tabindex="-1"`).
+- **Sidebar** `.side`: sticky, full height, `--bg-surface`, a border on the inline end. The top holds the brand and a fold button (`panel-left`, ghost, small, icon-only). Items are 48 high with a 24 icon; the current one has `aria-current`. The foot holds ThemeControl, then LanguageControl.
+- **Fold:** collapsed by default from 640 to 1023, expanded from 1024; not stored; crossing 1024 applies the default again. Collapsed items show only icons and keep their names as `title`.
+- **Below 640:** the sidebar is fixed to the bottom as a row of the first four items, icon over label, at least 3.5rem high, with the safe area below; the top and the foot are hidden; `.main` reserves `104px` plus the safe area. The Settings page then starts with an "Appearance" card with two segmented controls (theme, language).
+- No header bar and no account controls. The window frame belongs to the system.
 
 ### 6.22 Table — `.table`
 ≤ 5 columns, rows ≥ 60, text 16, headers 15/500 without ALL CAPS. Numbers are right-aligned. Below 640 it turns into a `.list`.
@@ -464,25 +472,17 @@ Avatar 44 or 64 px, round; without a photo, initials on a decorative tint (`.ava
 ```html
 <span class="tile hue-violet" aria-hidden="true"><svg class="icon icon-md">…</svg></span>
 ```
-The category MUST also be readable as text nearby. Without `.hue-*` the tile is neutral. Which anysub category takes which hue is decided with the screens; until then tiles are neutral.
-
-```ts
-type Hue = 'violet' | 'pink' | 'teal';
-// One map per project; categories not listed stay neutral.
-const categoryHue: Partial<Record<Category, Hue>> = {};
-```
+The category MUST also be readable as text nearby. Without `.hue-*` the tile is neutral. Builds are pink, sources teal, scenarios violet.
 
 ### 6.26 ThemeControl
-**Purpose:** switch the theme fast, or choose "Light", "Dark" or "System". It stands in the Sidebar foot and uses `useTheme` of `shared/theme`.
-**Anatomy:** one row of two buttons — the main one (`sun-moon` + "Change theme") and a 44 px arrow (`chevron-down`, `chevron-up` when open) — and a list of three options under the row.
+"Change theme" (`sun-moon`), a drawer control. Options: "Light" (`sun`), "Dark" (`moon`), "Device" (`monitor`) — the `theme` values `light`, `dark`, `system`. A choice applies at once and is saved.
 
-- The main button switches light ↔ dark relative to the theme on screen. It never opens the list.
-- The arrow toggles the list and never changes the theme: `aria-expanded`, `aria-controls`, its own `aria-label`.
-- The list opens under the row in the normal flow, so the bottom-anchored foot grows upwards. No floating popup.
-- Options: "Light" (`sun`), "Dark" (`moon`), "System" (`monitor`). The selected one has `aria-pressed="true"`, a filled background and a `check` icon.
-- The list closes on a choice, `Esc` (focus returns to the arrow), a click outside or a second press of the arrow.
-- In the collapsed Sidebar the main button shows only its icon, the arrow stands below it at full width, and the options are icons with `aria-label` and `title`; the selected one has a fill and a border.
-- The height animation takes `--dur-base` and is off with reduced motion.
+**Drawer control** (shared with §6.28):
+1. A button `.item`: 24 icon, label, `chevron-down` at the end (`chevron-up` while open), `aria-expanded`, `aria-controls`. Collapsed sidebar: icon only, with `title`.
+2. Under it a `.drawer` whose grid row goes `0fr → 1fr`; closed means `inert`.
+3. Options are `.item` buttons with `aria-pressed`, an icon and a label, and a `check` at the end when selected (hidden when collapsed; the selected option then has a `--border-control` border). Their focus ring is drawn inside.
+4. One button opens the list; it never changes the value by itself. Opening one control closes the other. A click outside, `Esc` and a choice close the drawer; after `Esc` or a choice focus returns to the control's button.
+5. A choice does not rebuild the sidebar.
 
 ### 6.27 CopyField — `.copy`
 **Purpose:** a value the user takes elsewhere: an ID, a username, a key, a secret.
@@ -490,9 +490,25 @@ const categoryHue: Partial<Record<Category, Hue>> = {};
 
 **Secret variant:** the value starts masked with `•`, one for each character, every time the field appears. An eye button (`eye` / `eye-off`, `aria-pressed`) before Copy reveals and hides it. Copy works in both states and goes through `shared/lib/clipboard` (the Wails clipboard). While masked, the dots are hidden from screen readers and a hidden text says that the value is hidden.
 
+Generated YAML is not a CopyField: it is a preformatted block (`--font-mono`, `--text-meta`, on `--bg-subtle`, scrolling in itself) with a "Copy" button below.
+
 - MUST: such a value is shown in a CopyField. MUST NOT: a read-only or disabled input, plain "ID: 123" text or a `code` element in a detail view or dialog.
 - Inside a clickable row, a list row or a checkbox label the value stays plain text (buttons are never nested); the CopyField is in the detail view of that entity.
 - An input is only for a value the user types.
+
+---
+
+### 6.28 LanguageControl
+"Language" (`languages`), a drawer control (§6.26). Options: Russian and English, each labelled with its own name, each with a code mark (`RU`, `EN`: `.t-label` centered in an icon-wide box). Option names are never translated. A choice switches the whole interface without a reload, sets `<html lang>` and the document title, and is saved.
+
+### 6.29 FactList — `.facts`
+A `dl` grid `auto minmax(0,1fr)`, gap `--space-3` × `--space-5`; terms are `--text-tertiary`.
+
+### 6.30 CodeBlock
+The generated YAML: a preformatted block on `--bg-subtle`, radius `--radius-lg`, mono `--text-meta`, wrapping anywhere, with a small `secondary` "Copy" button (`copy`) below.
+
+### 6.31 PageColumns — `.cols`
+Columns of blocks (`section.card.stack` with an `h2` at `--text-h3` size), §3.9.
 
 ---
 
@@ -500,23 +516,24 @@ const categoryHue: Partial<Record<Category, Hue>> = {};
 
 ### 7.1 Page anatomy
 ```
-Header
-main (.container)
-  h1 + one sentence + primary action
-  section 1
-  (48/96 spacing)
-  section 2
+.main > .page
+  h1[tabindex="-1"]
+  .sub            one sentence
+  toolbar         chips and actions, search below
+  content
 ```
 
 ### 7.2 Templates
 
-| ID | Container | Composition |
-|---|---|---|
-| `PATTERN-list` | content | h1 + "Create" → search + ≤ 5 chips → `.list` (tiles by category) → "Show more" |
-| `PATTERN-detail` | content | back → h1 + badge → primary → 1–3 cards → `Disclosure` for technical data |
-| `PATTERN-sections` | wide | h1 + one sentence → `Banner` (only on a problem) → section switch (`SegmentedControl`) + add button → cards of rows → dialogs |
-| `PATTERN-settings` | narrow | a card per topic; `Switch` saves immediately, forms save with a button in the card |
-| `PATTERN-error-page` | narrow | `.state` + "Go to the first page" |
+| ID | Composition |
+|---|---|
+| `PATTERN-list` | h1 + `.sub` → toolbar (chips "All" + filters at the start; actions and the primary "Create" with `plus` at the end) → search → `.card.list` of tinted rows, or the "Nothing found" state |
+| `PATTERN-builder` | back button (ghost small, `chevron-right` turned 180°) → h1 → `.sub` → tabs → notes → `.cols` of blocks → bottom bar (destructive at the start, `primary` "Save" at the end) |
+| `PATTERN-settings` | a `.grid` of cards, one per topic; switches apply at once, forms save with a small block "Save" in the card; "Appearance" card below 640 |
+| `PATTERN-detail` | back button → h1 → notes → `.cols` → bar `end` (delete, primary "Save") |
+| `PATTERN-error-page` | `.card.state` + "Go to the first page" |
+
+A choice of 4 options or fewer whose translated labels are each shorter than 12 characters is a segmented control with the label as its caption; anything else is a native select.
 
 ---
 
@@ -525,7 +542,7 @@ main (.container)
 - To avoid a flash, the script from §12.3 goes in `<head>` before the styles.
 - Components do not check the theme; they only use tokens.
 - In the dark theme, the main button is white with black text; surfaces are lighter than the background.
-- The choice is made with `ThemeControl` (§6.26).
+- The choice is made with `ThemeControl` (§6.26); below 640, with the "Appearance" card. The label of `system` is "Device".
 
 ---
 
@@ -537,15 +554,20 @@ main (.container)
 - 200% zoom and the minimum window without horizontal page scrolling. Font sizes in `rem`.
 - Asynchronous results are announced via `aria-live="polite"`.
 - On route change, focus moves to the `h1`.
+- `<html lang>` holds the interface language; the document title is `<page title> — anysub` in that language.
 
 ---
 
-## 10. Copy
-- English only. Short, calm, sentence case. No jargon, exclamation marks or ALL CAPS.
-- A button names the result: "Delete build".
-- Error: what happened + what to do. "Couldn't update the source. Check the connection and try again."
-- Strings are written in the component that shows them; there is no localization layer.
-- Dates and numbers via `shared/lib/format`; plurals via `Intl.PluralRules`.
+## 10. Copy and localization
+- Russian and English. Short, calm, sentence case. No jargon, exclamation marks or ALL CAPS.
+- Every user-visible string, including `aria-label`, `title`, placeholders, toasts and the document title, is a key in the catalogs of `shared/i18n/locales`. The English catalog is the type; the Russian one has exactly the same keys.
+- A sentence is one key with named parameters; translated fragments are never concatenated.
+- Numbers, dates and relative times use `Intl` with the active locale through `shared/lib/format`.
+- Counts: English uses plural forms; Russian uses the label form (a noun, a colon, the number), which needs no inflection.
+- Terms are the same everywhere; `outbound` stays Latin in both languages.
+- Text from Go that has no code is technical: shown verbatim in English after a localized lead-in, never instead of it. Coded problems and warnings are localized; an unknown code shows the English message.
+- The apostrophe is `’`; quotation marks follow the language.
+- A button names the result: "Delete build". An error says what happened and what to do.
 - Labels are not truncated with an ellipsis; no fixed-width buttons.
 - Use logical properties (`margin-inline`, `inset-block-end`).
 
@@ -566,12 +588,14 @@ src/
     icons/        Lucide re-exports
     api/          the only place that imports the Wails bindings
     theme/  lib/
+    i18n/         vue-i18n instance, language, issue texts, locales/{en,ru}/
 ```
 - Code used by one page stays in that page. It moves to `widgets`, `features` or `entities` when a second page needs it; these layers are not created empty.
 - A slice or a `shared` segment is imported only through its `index.ts`.
 - Import order: tokens → base, before any component.
 - Fonts are self-hosted: the `@fontsource-variable/geist` and `geist-mono` packages; import both packages in the entry point.
 - Component props repeat the variant names from §6.
+- `shared/i18n` holds every string; the only dependency for it is `vue-i18n`.
 - Styles follow §11.1.
 ### 11.1 Where styles live
 | What | Where |
@@ -626,7 +650,7 @@ src/
   --radius-sm:10px; --radius-md:14px; --radius-lg:18px;
   --radius-xl:24px; --radius-2xl:32px; --radius-full:999px;
 
-  --w-narrow:640px; --w-content:960px; --w-wide:1200px; --gutter:32px;
+  --w-narrow:640px; --w-content:960px; --w-wide:1200px; --gutter:20px;
   --z-header:10; --z-overlay:100; --z-toast:200;
 
   --dur-focus:70ms; --dur-fast:120ms; --dur-base:200ms; --dur-slow:320ms;
@@ -649,6 +673,7 @@ src/
   --teal-fg:#4FD8C6;   --teal-bg:#082A27;   --teal-solid:#22B5A4;
   --scrim:rgb(0 0 0 / .7);
 }
+@media (min-width:640px)  { :root { --gutter:32px; } }
 @media (min-width:1024px) { :root { --gutter:48px; } }
 ```
 
@@ -672,17 +697,11 @@ button,input,select,textarea { font:inherit; color:inherit; }
 .icon { inline-size:var(--icon-sm); block-size:var(--icon-sm); flex:none; }
 .icon-md { inline-size:var(--icon-md); block-size:var(--icon-md); }
 .icon-lg { inline-size:var(--icon-lg); block-size:var(--icon-lg); }
-.container { inline-size:100%; max-inline-size:calc(var(--w-content) + 2 * var(--gutter));
-  margin-inline:auto; padding-inline:var(--gutter); }
-.container.is-narrow { max-inline-size:calc(var(--w-narrow) + 2 * var(--gutter)); }
-.container.is-wide { max-inline-size:calc(var(--w-wide) + 2 * var(--gutter)); }
 .stack { display:flex; flex-direction:column; gap:var(--space-5); }
 :root { --scrollbar-size:.5rem; --scrollbar-thumb:color-mix(in srgb, var(--text-tertiary) 35%, transparent); }
-/* Standard properties only where the pseudo-elements are unknown: they would override them. */
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width:thin; scrollbar-color:var(--scrollbar-thumb) transparent; }
 }
-/* Touch devices keep their own overlay scrollbars. */
 @media (hover:hover) and (pointer:fine) {
   ::-webkit-scrollbar { inline-size:var(--scrollbar-size); block-size:var(--scrollbar-size); }
   ::-webkit-scrollbar-track,::-webkit-scrollbar-corner { background:transparent; }
@@ -693,28 +712,26 @@ button,input,select,textarea { font:inherit; color:inherit; }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none !important; transition-duration:.01ms !important; }
 }
-
-html { overscroll-behavior:none; }
-html,body,#app { block-size:100%; }
+html { scrollbar-gutter:stable; }
+h1:focus,h1:focus-visible,.main:focus-visible { outline:none; }
+[hidden] { display:none !important; }
+svg.icon { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 ```
 
-### 12.3 Flash-free theme (`<head>`)
-The system theme is applied until the saved preference is loaded.
+### 12.3 Flash-free theme and language (`<head>`)
+The device theme and language are applied until the saved preferences are loaded.
 ```html
 <script>
   document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.lang = navigator.languages.map((l) => l.slice(0, 2)).find((l) => l === 'ru' || l === 'en') || 'en';
 </script>
 ```
 
 ### 12.4 Component styles
-Reference CSS. Each block goes into the `<style scoped>` of its component, when that component is created (§11.1). Do not collect them in one file. Status classes (`.is-*`) and hue classes are declared by each component that uses them.
+Reference CSS. Each block goes into the `<style scoped>` of its component (§11.1); do not collect them in one file. Status and hue classes are declared by each component that uses them.
 ```css
-.btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-2);
-  min-block-size:var(--control-md); padding:var(--space-2) var(--space-5);
-  border:1px solid transparent; border-radius:var(--radius-full); background:transparent;
-  font-size:var(--text-label); font-weight:500; line-height:1.3; text-decoration:none;
-  color:var(--text-primary); cursor:pointer;
-  transition:transform var(--dur-fast), opacity var(--dur-fast), background-color var(--dur-fast); }
+/* UiButton, SkipLink */
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-2); min-block-size:var(--control-md); padding:var(--space-2) var(--space-5); border:1px solid transparent; border-radius:var(--radius-full); background:transparent; font-size:var(--text-label); font-weight:500; line-height:1.3; text-decoration:none; color:var(--text-primary); cursor:pointer; transition:transform var(--dur-fast), opacity var(--dur-fast), background-color var(--dur-fast); }
 .btn:active { transform:scale(.97); }
 .btn-sm { min-block-size:var(--control-sm); padding-inline:var(--space-4); }
 .btn-lg { min-block-size:var(--control-lg); padding-inline:var(--space-6); font-size:var(--text-body); }
@@ -725,160 +742,238 @@ Reference CSS. Each block goes into the `<style scoped>` of its component, when 
 .btn-secondary { background:var(--bg-surface); border-color:var(--border-control); }
 .btn-danger { background:var(--danger-bg); color:var(--danger-fg); }
 .btn:disabled,.btn[aria-disabled="true"] { opacity:.45; cursor:not-allowed; transform:none; }
-@media (hover:hover) {
-  .btn-primary:not(:disabled):hover,.btn-danger:not(:disabled):hover { opacity:.88; }
-  .btn-secondary:not(:disabled):hover,.btn-ghost:not(:disabled):hover { background:var(--bg-hover); }
-}
+@media (hover:hover) { .btn-primary:not(:disabled):hover,.btn-danger:not(:disabled):hover { opacity:.88; } }
+@media (hover:hover) { .btn-secondary:not(:disabled):hover,.btn-ghost:not(:disabled):hover { background:var(--bg-hover); } }
+.btn { flex:none; }
+.skip { position:absolute; inset-inline-start:var(--space-4); inset-block-start:var(--space-4); z-index:var(--z-header); transform:translateY(-200%); }
+.skip:focus-visible { transform:none; }
+.btn.del { color:var(--error-fg) }
 
+/* UiCard, StatusState */
+.card { padding:var(--space-5); background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:var(--radius-xl); }
+@media (min-width:640px) { .card { padding:var(--space-6); } }
+.card.list { padding:var(--space-3); }
+.state { display:flex; flex-direction:column; align-items:center; gap:var(--space-4); text-align:center; }
+
+/* UiChip */
+.chip { display:inline-flex; align-items:center; gap:var(--space-2); min-block-size:var(--control-sm); padding-inline:var(--space-4); border:1px solid var(--border-control); border-radius:var(--radius-full); background:var(--bg-surface); font-size:var(--text-label); cursor:pointer; }
+.chip[aria-pressed="true"] { background:var(--action-bg); color:var(--action-fg); border-color:var(--action-bg); }
+
+/* UiBadge (tone classes are also declared by UiNote and UiToast) */
+.badge { display:inline-flex; align-items:center; gap:.375rem; min-block-size:2rem; padding-inline:var(--space-3); border-radius:var(--radius-full); background:var(--bg-subtle); font-size:var(--text-meta); font-weight:500; white-space:nowrap; }
+.is-success { background:var(--success-bg); color:var(--success-fg); }
+.is-warning { background:var(--warning-bg); color:var(--warning-fg); }
+.is-error { background:var(--error-bg); color:var(--error-fg); }
+.is-info { background:var(--info-bg); color:var(--info-fg); }
+
+/* IconTile */
+.tile { display:inline-grid; place-items:center; flex:none; inline-size:var(--control-sm); block-size:var(--control-sm); border-radius:var(--radius-md); background:var(--bg-subtle); color:var(--text-primary); }
+.tile-lg { inline-size:4rem; block-size:4rem; border-radius:var(--radius-lg); }
+.hue-violet { background:var(--violet-bg); color:var(--violet-fg); }
+.hue-pink { background:var(--pink-bg); color:var(--pink-fg); }
+.hue-teal { background:var(--teal-bg); color:var(--teal-fg); }
+
+/* TextField, UiTextarea, UiSelect */
 .field { display:flex; flex-direction:column; gap:var(--space-2); }
 .field label { align-self:flex-start; font-size:var(--text-label); font-weight:500; }
-.input { inline-size:100%; min-block-size:var(--control-md); padding:var(--space-3) var(--space-4);
-  background:var(--bg-surface); border:1px solid var(--border-control); border-radius:var(--radius-md);
-  font-size:var(--text-body); box-shadow:0 0 0 0 transparent;
-  transition:border-color var(--dur-focus) ease-out,box-shadow var(--dur-focus) ease-out; }
-textarea.input { min-block-size:8rem; resize:vertical; }
+.input { inline-size:100%; min-block-size:var(--control-md); padding:var(--space-3) var(--space-4); background:var(--bg-surface); border:1px solid var(--border-control); border-radius:var(--radius-md); font-size:var(--text-body); box-shadow:0 0 0 0 transparent; transition:border-color var(--dur-focus) ease-out,box-shadow var(--dur-focus) ease-out; }
 .input::placeholder { color:var(--text-tertiary); }
-.input:focus,.input:focus-visible { outline:2px solid transparent; outline-offset:0;
-  border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.input:focus,.input:focus-visible { outline:2px solid transparent; outline-offset:0; border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
 .input[aria-invalid="true"] { border:1px solid var(--error-fg); box-shadow:0 0 0 1px var(--error-fg); }
 .input[aria-invalid="true"]:focus { border-color:var(--error-fg); box-shadow:0 0 0 2px var(--error-fg); }
-.field-msg { display:flex; gap:var(--space-2); align-items:center;
-  font-size:var(--text-meta); color:var(--text-secondary); }
+.input-wrap { position:relative; display:flex; }
+.input-wrap.has-action .input { padding-inline-end:var(--space-8); }
+.input-action { position:absolute; inset-inline-end:0; inset-block:0; display:flex; align-items:center; }
+.input-action .btn:focus-visible { outline-offset:-6px; }
+select.input { appearance:auto }
+textarea.input { min-block-size:8rem; resize:vertical; }
+.field-msg { display:flex; gap:var(--space-2); align-items:center; font-size:var(--text-meta); color:var(--text-secondary); }
 .field-msg.is-error { color:var(--error-fg); }
 
-.choice { display:flex; align-items:center; gap:var(--space-3);
-  min-block-size:var(--control-sm); cursor:pointer; }
-.choice input { inline-size:24px; block-size:24px; margin:0; flex:none; accent-color:var(--accent); }
-
-.switch { appearance:none; position:relative; inline-size:52px; block-size:32px; margin:0; flex:none;
-  border-radius:var(--radius-full); background:var(--border-control); cursor:pointer; }
-.switch::after { content:""; position:absolute; inset-block-start:4px; inset-inline-start:4px;
-  inline-size:24px; block-size:24px; border-radius:50%; background:var(--bg-surface);
-  transition:transform var(--dur-base) var(--ease-out); }
+/* UiSwitch, UiCheckbox */
+.choice { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); min-block-size:var(--control-sm); cursor:pointer; }
+.switch { appearance:none; position:relative; inline-size:52px; block-size:32px; margin:0; flex:none; border-radius:var(--radius-full); background:var(--border-control); cursor:pointer; }
+.switch::after { content:""; position:absolute; inset-block-start:4px; inset-inline-start:4px; inline-size:24px; block-size:24px; border-radius:50%; background:var(--bg-surface); transition:transform var(--dur-base) var(--ease-out); }
 .switch:checked { background:var(--accent); }
 .switch:checked::after { transform:translateX(20px); }
 [dir="rtl"] .switch:checked::after { transform:translateX(-20px); }
+.sw { display:flex;justify-content:space-between;align-items:center;gap:var(--space-4);min-block-size:var(--control-sm);cursor:pointer }
+.sw h2 { min-inline-size:0 }
+.choice input:not(.switch) { inline-size:24px; block-size:24px; margin:0; flex:none; accent-color:var(--accent); }
 
-.segmented { display:flex; gap:var(--space-1); padding:var(--space-1); margin:0; border:0;
-  background:var(--bg-subtle); border-radius:var(--radius-full); }
-.segmented label { flex:1; position:relative; cursor:pointer; }
-.segmented input { position:absolute; opacity:0; }
-.segmented span { display:grid; place-items:center; min-block-size:var(--control-sm);
-  padding-inline:var(--space-4); border:2px solid transparent; border-radius:var(--radius-full);
-  font-size:var(--text-label); font-weight:500; }
-.segmented input:checked + span { background:var(--bg-surface); border-color:var(--text-primary); }
-.segmented input:focus-visible + span { outline:3px solid var(--accent); outline-offset:2px; }
-@media (max-width:439px) {
-  .segmented { max-inline-size:100%; overflow-x:auto; }
-  .segmented span { padding-inline:var(--space-2); font-size:var(--text-meta); white-space:nowrap; }
-}
+/* UiSegmented */
+.seg { display:flex;gap:var(--space-1);padding:var(--space-1);border-radius:var(--radius-full);background:var(--bg-subtle);overflow-x:auto }
+.seg label,.seg button { flex:1 0 auto;position:relative;display:flex;justify-content:center;align-items:center;min-block-size:var(--control-sm);padding-inline:var(--space-3);border:0;border-radius:var(--radius-full);background:none;color:inherit;font:inherit;cursor:pointer }
+.seg input { position:absolute;opacity:0 }
+.seg label:has(:checked),.seg button[aria-pressed=true] { background:var(--bg-surface);font-weight:500 }
+.seg label:has(:focus-visible),.seg button:focus-visible { outline:3px solid var(--accent); outline-offset:-3px }
+.seg label,.seg button { white-space:nowrap }
+@media(max-width:439px) { .seg label,.seg button { font-size:var(--text-meta);padding-inline:var(--space-2) } }
 
-.chip { display:inline-flex; align-items:center; gap:var(--space-2); min-block-size:var(--control-sm);
-  padding-inline:var(--space-4); border:1px solid var(--border-control);
-  border-radius:var(--radius-full); background:var(--bg-surface);
-  font-size:var(--text-label); cursor:pointer; }
-.chip[aria-pressed="true"] { background:var(--action-bg); color:var(--action-fg);
-  border-color:var(--action-bg); }
+/* UiDisclosure */
+.more { border-block-start:1px solid var(--border-subtle); }
+.more summary { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); min-block-size:var(--control-md); cursor:pointer; list-style:none; }
+.more summary::-webkit-details-marker { display:none; }
+.more.plain { border-block-start:0; }
+.more summary h3 { margin:0; }
+.more summary .icon { transition:transform var(--dur-base) var(--ease-out); }
+.more[open] summary .icon { transform:rotate(180deg); }
+.more.plain summary { min-block-size:var(--control-sm) }
 
-.badge { display:inline-flex; align-items:center; gap:.375rem; min-block-size:2rem;
-  padding-inline:var(--space-3); border-radius:var(--radius-full); background:var(--bg-subtle);
-  font-size:var(--text-meta); font-weight:500; white-space:nowrap; }
-.is-success { background:var(--success-bg); color:var(--success-fg); }
-.is-warning { background:var(--warning-bg); color:var(--warning-fg); }
-.is-error:not(.field-msg) { background:var(--error-bg); color:var(--error-fg); }
-.is-info { background:var(--info-bg); color:var(--info-fg); }
+/* UiDialog, DialogActions */
+.dialog { inline-size:min(520px,100% - 2 * var(--space-4)); max-block-size:92dvh; overflow:auto; margin:auto; padding:var(--space-6); border:1px solid var(--border-subtle); border-radius:var(--radius-2xl); background:var(--bg-surface); color:var(--text-primary); box-shadow:var(--shadow-modal); }
+.dialog::backdrop { background:var(--scrim); }
+.dialog[open] { animation:pop var(--dur-base) var(--ease-out); }
+.dialog .head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); margin-block-end:var(--space-4); }
+.dialog .head h3 { min-inline-size:0; overflow-wrap:anywhere; }
+.dialog.is-tall { block-size:min(40rem,92dvh); overflow:hidden; }
+.dialog.is-tall[open] { display:flex; flex-direction:column; }
+.is-tall .dialog .head { flex:none; }
+.dialog .body { flex:1; min-block-size:0; overflow-y:auto; scrollbar-gutter:stable; margin-inline:calc(-1 * var(--space-1)); padding-inline:var(--space-1); }
+.dialog .actions { display:flex; flex:none; flex-wrap:nowrap; justify-content:flex-end; gap:var(--space-2); margin-block-start:var(--space-4); }
+@media (max-width:639px) { .dialog { inline-size:100%; max-inline-size:100%; margin:auto 0 0; border-radius:var(--radius-2xl) var(--radius-2xl) 0 0; padding-block-end:calc(var(--space-5) + env(safe-area-inset-bottom)); } }
+@media (max-width:639px) { .dialog[open] { animation:sheet var(--dur-slow) var(--ease-out); } }
+@media (max-width:639px) { .dialog.is-tall { block-size:92dvh; padding-inline:var(--space-4); } }
+@media (max-width:639px) { .dialog .actions { gap:var(--space-1); } }
+@media (hover:hover) and (pointer:fine) { .dialog::-webkit-scrollbar-track { margin-block:var(--radius-2xl); } }
+@media (hover:hover) and (pointer:fine) { .dialog .body { margin-inline-end:calc(-1 * var(--space-3)); padding-inline-end:calc(var(--space-3) - var(--scrollbar-size)); } }
+.dialog .actions .danger { margin-inline-end:auto;color:var(--error-fg) }
 
-.card { padding:var(--space-5); background:var(--bg-surface);
-  border:1px solid var(--border-subtle); border-radius:var(--radius-xl); }
-.panel { padding:var(--space-4); background:var(--bg-subtle); border-radius:var(--radius-lg); }
-.card-link { color:inherit; text-decoration:none; }
+/* UiToast */
+.toast { position:fixed; z-index:var(--z-toast); inset-inline:var(--space-4); inset-block-end:var(--space-9); inline-size:fit-content; max-inline-size:90vw; margin-inline:auto; display:flex; align-items:center; gap:var(--space-2); padding:var(--space-4) var(--space-5); background:var(--bg-surface); border-radius:var(--radius-lg); box-shadow:var(--shadow-float); animation:toast var(--dur-base) var(--ease-out); }
+.toast.is-error { background:var(--error-bg); color:var(--error-fg); }
 
-.hue-violet { --hue-fg:var(--violet-fg); --hue-bg:var(--violet-bg); }
-.hue-pink { --hue-fg:var(--pink-fg); --hue-bg:var(--pink-bg); }
-.hue-teal { --hue-fg:var(--teal-fg); --hue-bg:var(--teal-bg); }
-.tile,.avatar { display:inline-grid; place-items:center; flex:none;
-  inline-size:var(--control-sm); block-size:var(--control-sm);
-  background:var(--hue-bg,var(--bg-subtle)); color:var(--hue-fg,var(--text-primary)); }
-.tile { border-radius:var(--radius-md); }
-.tile-lg { inline-size:4rem; block-size:4rem; border-radius:var(--radius-lg); }
-.avatar { border-radius:50%; font-size:var(--text-meta); font-weight:600; object-fit:cover; }
-.avatar-lg { inline-size:4rem; block-size:4rem; font-size:var(--text-body); }
-.card.is-tinted { background:var(--hue-bg,var(--bg-subtle)); border-color:transparent; }
-.card.is-tinted .t-meta { color:var(--text-secondary); }
-.card.is-tinted .tile { background:var(--bg-surface); }
-@media (hover:hover) { .card-link:hover { border-color:var(--border-control); } }
-@media (min-width:640px) { .card { padding:var(--space-6); } }
+/* UiNote */
+.note { display:flex;gap:var(--space-3);align-items:center;padding:var(--space-4);border-radius:var(--radius-lg) }
+.note.is-error { background:var(--error-bg);color:var(--error-fg) }
+.note.is-warning { background:var(--warning-bg);color:var(--warning-fg) }
+.note.is-info { background:var(--info-bg);color:var(--info-fg) }
 
-.list { list-style:none; margin:0; padding:0; }
-.row { display:flex; align-items:center; gap:var(--space-4); min-block-size:4.75rem;
-  padding-block:var(--space-2); }
-.row + .row { border-block-start:1px solid var(--border-subtle); }
-.row-main { flex:1; min-inline-size:0; line-height:1.4; overflow-wrap:anywhere; }
+/* UiCopyField */
+.copy { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3); padding-inline-start:var(--space-4); background:var(--bg-subtle); border-radius:var(--radius-lg); }
+.copy-text { flex:1; min-inline-size:0; display:flex; flex-direction:column; }
+.copy-value { font-family:var(--font-mono); font-size:var(--text-meta); line-height:1.6; overflow-wrap:anywhere; }
+.hidden-label { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+
+/* CodeBlock */
+pre { margin:0;padding:var(--space-4);background:var(--bg-subtle);border-radius:var(--radius-lg);font:var(--text-meta)/1.6 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere }
+
+/* FactList */
+.facts { margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-3) var(--space-5) }
+.facts dt { color:var(--text-tertiary) }
+.facts dd { margin:0;overflow-wrap:anywhere }
+
+/* SearchField */
+.search { position:relative; }
+.search .hidden-label { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.search .icon { position:absolute; inset-inline-start:var(--space-4); inset-block-start:50%; translate:0 -50%; color:var(--text-tertiary); pointer-events:none; }
+.search .input { inline-size:100%; min-block-size:var(--control-md); padding:var(--space-3) var(--space-4); padding-inline-start:var(--space-8); background:var(--bg-surface); border:1px solid var(--border-control); border-radius:var(--radius-md); font-size:var(--text-body); box-shadow:0 0 0 0 transparent; transition:border-color var(--dur-focus) ease-out,box-shadow var(--dur-focus) ease-out; }
+.search .input::placeholder { color:var(--text-tertiary); }
+.search .input:focus,.search .input:focus-visible { outline:2px solid transparent; outline-offset:0; border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+
+/* PageColumns */
+.cols { display:grid;gap:var(--space-5);grid-template-columns:minmax(0,1fr) }
+.col { display:flex;flex-direction:column;gap:var(--space-5);min-inline-size:0 }
+@container (min-width:720px) { .cols { grid-template-columns:repeat(2,minmax(0,1fr));align-items:start } }
+
+/* UiMenu */
+.gm { position:absolute;inset-inline-end:var(--space-4);inset-block-start:calc(100% - var(--space-3));z-index:5;display:flex;flex-direction:column;min-inline-size:13rem;padding:var(--space-2);background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);box-shadow:var(--shadow-float) }
+.gm .btn { justify-content:flex-start }
+
+/* App shell */
+.app { display:grid; grid-template-columns:264px minmax(0,1fr); min-block-size:100vh; min-block-size:100dvh; transition:grid-template-columns var(--dur-base) var(--ease-out); }
+.main { inline-size:100%; max-inline-size:calc(var(--w-wide) + 2 * var(--gutter)); margin-inline:auto; padding:var(--space-7) var(--gutter); display:flex; flex-direction:column; gap:var(--space-6); }
+@media (min-width:640px) { .app.is-collapsed { grid-template-columns:84px minmax(0,1fr); } }
+@media (max-width:639px) { .app { display:block; } }
+@media (max-width:639px) { .main { padding-block-end:calc(104px + env(safe-area-inset-bottom)); } }
+.page { display:flex;flex-direction:column;gap:var(--space-6);inline-size:100%;max-inline-size:var(--w-content);margin-inline:auto }
+.page { container-type:inline-size }
+
+/* AppSidebar */
+.item { display:flex; align-items:center; gap:var(--space-3); min-block-size:3rem; min-inline-size:0; padding:0 .875rem; border:1px solid transparent; border-radius:var(--radius-md); background:none; color:var(--text-secondary); font-size:var(--text-label); font-weight:500; line-height:1.4; text-decoration:none; white-space:nowrap; cursor:pointer; }
+@media (hover:hover) { .item:hover { background:var(--bg-hover); } }
+.item[aria-current], .item[aria-pressed="true"] { background:var(--bg-subtle); color:var(--text-primary); }
+@media (min-width:640px) { .item.is-collapsed { justify-content:center; padding:0; } }
+@media (min-width:640px) { .item.is-collapsed .label { display:none; } }
+@media (min-width:640px) { .item.is-collapsed[aria-pressed="true"] { border-color:var(--border-control); } }
+@media (max-width:639px) { .item { flex:1; flex-direction:column; justify-content:center; gap:.125rem; min-block-size:3.5rem; padding:0; } }
+@media (max-width:639px) { .label { font-size:var(--text-meta); } }
+.side { position:sticky; inset-block-start:0; block-size:100vh; block-size:100dvh; display:flex; flex-direction:column; gap:var(--space-5); padding:var(--space-4); background:var(--bg-surface); border-inline-end:1px solid var(--border-subtle); overflow:hidden auto; }
+.top { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); }
+.menu, .foot { display:flex; flex-direction:column; gap:var(--space-1); }
+.foot { margin-block-start:auto; }
+@media (min-width:640px) { .side.is-collapsed .top { justify-content:center; } }
+@media (min-width:640px) { .side.is-collapsed .side-brand { display:none; } }
+@media (max-width:639px) { .side { position:fixed; z-index:var(--z-header); inset:auto 0 0; block-size:auto; padding:var(--space-2) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom)); border:0; border-block-start:1px solid var(--border-subtle); } }
+@media (max-width:639px) { .top, .foot { display:none; } }
+@media (max-width:639px) { .menu { flex-direction:row; } }
+@media (max-width:639px) { .menu > :nth-child(n + 5) { display:none; } }
+.brand { display:flex;align-items:center;gap:var(--space-3);font-size:var(--text-h3);font-weight:600 }
+
+/* DrawerControl, ThemeControl, LanguageControl */
+.theme { display:flex; flex-direction:column; }
+.drawer { display:grid; grid-template-rows:0fr; transition:grid-template-rows var(--dur-base) var(--ease-out); }
+.drawer.is-open { grid-template-rows:1fr; }
+.clip { min-block-size:0; overflow:hidden; }
+.options { display:flex; flex-direction:column; gap:var(--space-1); padding-block-start:var(--space-1); }
+.option:focus-visible { outline-offset:-3px; }
+.chevron, .check { margin-inline-start:auto; }
+.theme.is-collapsed .check { display:none; }
+.language { display:flex; flex-direction:column; }
+.option .code { display:inline-grid; place-items:center; flex:none; font-size:var(--text-meta); }
+.language.is-collapsed .check { display:none; }
+
+/* Page markup: header, toolbar, bars, settings grid */
+.sub { color:var(--text-secondary);max-inline-size:68ch }
+.toolbar,.form { display:flex;flex-direction:column;gap:var(--space-4) }
+.bar,.chips { display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center }
+.bar { justify-content:space-between;gap:var(--space-4) }
+.grid { display:grid;gap:var(--space-5);grid-template-columns:minmax(0,1fr) }
+@media(min-width:1024px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr));align-items:start } }
+.grid .card { display:flex;flex-direction:column;gap:var(--space-4) }
+.bar .del { color:var(--error-fg) }
+.section { display:flex;flex-direction:column;gap:var(--space-4) }
+.bar.end { justify-content:flex-end }
+
+/* ListRow, RowButton, ObjectRow (one shared row) */
+.list,.rows { display:flex; flex-direction:column; gap:var(--space-3); list-style:none; margin:0; padding:0; }
+.row { display:flex; align-items:center; gap:var(--space-3); min-block-size:5rem; padding:var(--space-3) var(--space-5);
+  background:var(--bg-subtle); border-radius:var(--radius-lg); cursor:pointer; }
+@media (hover:hover) { .row:hover { background:var(--bg-hover); } }
 .row-button { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; flex:1; align-items:center;
   column-gap:var(--space-4); row-gap:var(--space-2); min-inline-size:0; min-block-size:4.25rem; padding:0;
   border:0; background:none; text-align:start; cursor:pointer; }
-@media (hover:hover) { .row-button:hover .row-title { text-decoration:underline; text-underline-offset:.2em; } }
-@media (max-width:639px) { .row { flex-wrap:wrap; } }
-
-.table { inline-size:100%; border-collapse:collapse; font-size:var(--text-label); }
-.table th,.table td { block-size:3.75rem; padding-inline:var(--space-4); text-align:start;
-  border-block-end:1px solid var(--border-subtle); }
-.table th { font-size:var(--text-meta); font-weight:500; color:var(--text-secondary); }
-.table .num { text-align:end; font-variant-numeric:tabular-nums; }
-
-.dialog { inline-size:min(520px,100% - 2 * var(--space-4)); padding:var(--space-6);
-  border:1px solid var(--border-subtle); border-radius:var(--radius-2xl);
-  background:var(--bg-surface); color:var(--text-primary); box-shadow:var(--shadow-modal); }
-.dialog::backdrop { background:var(--scrim); }
-.dialog[open] { animation:pop var(--dur-base) var(--ease-out); }
-.dialog.is-tall { block-size:min(40rem,92dvh); overflow:hidden; }
-.dialog.is-tall[open] { display:flex; flex-direction:column; }
-.dialog-head { flex:none; }
-.dialog-body { flex:1; min-block-size:0; overflow-y:auto; scrollbar-gutter:stable;
-  margin-inline:calc(-1 * var(--space-1)); padding-inline:var(--space-1); }
-@media (hover:hover) and (pointer:fine) {
-  .dialog::-webkit-scrollbar-track { margin-block:var(--radius-2xl); }
-  .dialog-body { margin-inline-end:calc(-1 * var(--space-3));
-    padding-inline-end:calc(var(--space-3) - var(--scrollbar-size)); }
-}
-.dialog-actions { display:flex; flex:none; flex-wrap:nowrap; justify-content:flex-end; gap:var(--space-2); }
-
-.toast { position:fixed; z-index:var(--z-toast); inset-inline:var(--space-4);
-  inset-block-end:var(--space-9); inline-size:fit-content; max-inline-size:90vw; margin-inline:auto;
-  display:flex; align-items:center; gap:var(--space-2); padding:var(--space-4) var(--space-5);
-  background:var(--bg-surface); border-radius:var(--radius-lg);
-  box-shadow:var(--shadow-float); animation:toast var(--dur-base) var(--ease-out); }
-.toast.is-error { background:var(--error-bg); color:var(--error-fg); }
-.banner { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:var(--space-3);
-  padding:var(--space-4); border-radius:var(--radius-lg); }
+.row-main { display:block; grid-column:2; min-inline-size:0; line-height:1.4; overflow-wrap:anywhere; }
+.row-main span { display:block; line-height:1.4; }
+.row-title { font-weight:500; }
+.row-state { grid-column:3; }
+.chevron { grid-column:4; grid-row:1; color:var(--text-tertiary); }
 @media (max-width:639px) {
-  .banner { grid-template-columns:auto 1fr; }
-  .banner .btn { grid-column:1 / -1; }
+  .row-button { grid-template-columns:auto minmax(0,1fr) auto; }
+  .row-state { grid-column:2; grid-row:2; justify-self:start; }
+  .chevron { grid-column:3; }
 }
+.open { flex:1; min-inline-size:0; display:flex; flex-direction:column; align-items:flex-start; text-align:start;
+  min-block-size:var(--control-sm); padding:0; border:0; background:none; cursor:pointer; overflow-wrap:anywhere; }
+.row.is-dim .open,.row.is-dim .open .t-meta { color:var(--text-tertiary); }
+.row.is-dim .row-title { font-weight:400; }
+/* Group row */
+.row.grp { position:relative; user-select:none; }
+.handle { display:inline-grid; place-items:center; min-inline-size:1.5rem; align-self:stretch;
+  color:var(--text-tertiary); cursor:grab; touch-action:none; }
+.row.drag { cursor:grabbing; box-shadow:var(--shadow-float); z-index:2; }
 
-.state { display:flex; flex-direction:column; align-items:center; gap:var(--space-4);
-  text-align:center; }
-.copy { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3);
-  padding-inline-start:var(--space-4); background:var(--bg-subtle); border-radius:var(--radius-lg); }
-.copy-text { flex:1; min-inline-size:0; display:flex; flex-direction:column; }
-.copy-value { font-family:var(--font-mono); font-size:var(--text-meta); line-height:1.6; overflow-wrap:anywhere; }
-.skeleton { position:relative; overflow:hidden; inline-size:100%; block-size:6rem;
+/* UiSkeleton, UiSpinner */
+.skeleton { position:relative; overflow:hidden; inline-size:100%; block-size:5rem;
   background:var(--bg-subtle); border-radius:var(--radius-lg); }
 .skeleton::after { content:""; position:absolute; inset:0; transform:translateX(-100%);
-  background:linear-gradient(90deg,transparent,var(--bg-hover),transparent);
-  animation:shimmer 1.4s infinite; }
-.meter { display:block; appearance:none; inline-size:100%; block-size:6px; overflow:hidden; border:0;
-  border-radius:var(--radius-full); background:var(--bg-subtle); }
-.meter::-webkit-progress-bar { background:var(--bg-subtle); }
-.meter::-webkit-progress-value { background:var(--text-secondary); }
-.meter::-moz-progress-bar { background:var(--text-secondary); }
-.meter.is-full::-webkit-progress-value { background:var(--warning-fg); }
-.meter.is-full::-moz-progress-bar { background:var(--warning-fg); }
-.spinner { inline-size:24px; block-size:24px; border-radius:50%;
-  border:3px solid currentColor; border-inline-end-color:transparent;
-  animation:spin .8s linear infinite; }
+  background:linear-gradient(90deg,transparent,var(--bg-hover),transparent); animation:shimmer 1.4s infinite; }
+.spinner { inline-size:24px; block-size:24px; border-radius:50%; border:3px solid currentColor;
+  border-inline-end-color:transparent; animation:spin .8s linear infinite; }
 
+/* Keyframes: each goes into the scoped block that uses it */
 @keyframes pop { from { opacity:0; transform:scale(.96); } }
+@keyframes sheet { from { transform:translateY(100%); } }
 @keyframes toast { from { opacity:0; transform:translateY(12px); } }
 @keyframes shimmer { to { transform:translateX(100%); } }
 @keyframes spin { to { transform:rotate(360deg); } }
@@ -886,19 +981,30 @@ textarea.input { min-block-size:8rem; resize:vertical; }
 
 ### 12.5 Reference screen
 ```html
-<main class="container stack">
-  <h1>Projects</h1>
-  <div><button type="button" class="btn btn-primary">Create project</button></div>
-  <ul class="list card">
-    <li class="row">
-      <span class="tile hue-violet" aria-hidden="true"><svg class="icon icon-md"><!-- Lucide shopping-bag --></svg></span>
-      <div class="row-main">
-        <div><a href="/p/1">Online store</a></div>
-        <div class="t-meta">Shop · updated 2 hours ago</div>
+<main class="main" tabindex="-1">
+  <div class="page">
+    <h1 tabindex="-1">Builds</h1>
+    <p class="sub">A build turns sources and a scenario into a config.</p>
+    <div class="toolbar">
+      <div class="bar">
+        <div class="chips"><button type="button" class="chip" aria-pressed="true">All</button></div>
+        <button type="button" class="btn btn-primary">Create build</button>
       </div>
-      <span class="badge is-success">Running</span>
-    </li>
-  </ul>
+      <div class="search"><input class="input" type="search" aria-label="Search"></div>
+    </div>
+    <section class="card list">
+      <ul class="list">
+        <li class="row">
+          <button type="button" class="row-button">
+            <span class="tile hue-pink" aria-hidden="true"><svg class="icon icon-md"></svg></span>
+            <span class="row-main"><span class="row-title">Home</span><span class="t-meta">sing-box, 2 sources</span></span>
+            <span class="row-state badge is-success">Running</span>
+            <svg class="icon chevron" aria-hidden="true"></svg>
+          </button>
+        </li>
+      </ul>
+    </section>
+  </div>
 </main>
 ```
 
@@ -912,7 +1018,7 @@ textarea.input { min-block-size:8rem; resize:vertical; }
 3. Hit area smaller than 44 × 44 px.
 4. Two `primary` buttons on one screen.
 5. Shrinking elements to fit more: remove or move them instead.
-6. A card inside a card, a modal on top of a modal.
+6. A card inside a card (tinted rows are not cards), a modal on top of a modal (except the membership flow of §6.15).
 7. Sharp corners on buttons, fields, cards and overlays.
 8. Raw colors and radii in components.
 9. A placeholder instead of a label.
@@ -922,15 +1028,17 @@ textarea.input { min-block-size:8rem; resize:vertical; }
 13. Decorative hues on buttons, links, fields or statuses.
 14. More than two decorative hues on a screen (charts excepted), or colors assigned by list position.
 15. A value to copy in an input, plain text or `code` in a detail view or dialog.
+16. A user-visible string outside the catalogs, or a sentence glued from translated pieces.
 
 ### 13.2 ALWAYS
 1. One clear goal per screen.
-2. Both themes and the minimum window.
+2. Both themes, both languages and the three layouts.
 3. Loading, empty and error.
 4. A label for any non-obvious action.
 5. When in doubt, add air and remove an element.
 6. The same category, the same hue, everywhere.
 7. A value the user takes elsewhere in a CopyField.
+8. Below 640, a dialog as a bottom sheet.
 
 ---
 
@@ -942,8 +1050,10 @@ textarea.input { min-block-size:8rem; resize:vertical; }
 - [ ] States from §6.0; loading, empty, error
 - [ ] Keyboard, visible focus, screen reader names
 - [ ] Light and dark themes
+- [ ] Russian and English: the same keys, no hardcoded strings
+- [ ] Dialogs are bottom sheets below 640; a toast shows above a dialog
 - [ ] Color budget §1.4 and layer rules §3.1.1 are met
-- [ ] 640 × 480, 1440 px and 200% zoom
+- [ ] ≥ 1024, 640–1023, < 640, 640 × 480 and 200% zoom
 - [ ] Reduced motion
 - [ ] Long names and tags from subscriptions break nothing
 
@@ -961,9 +1071,10 @@ textarea.input { min-block-size:8rem; resize:vertical; }
 | Selection | `Checkbox`, `Radio`, `Switch`, `SegmentedControl`, `Chip` |
 | Status | `Badge` |
 | Category, identity | `IconTile`, `Avatar` |
-| Grouping | `Card`, `ListRow`, `Tabs`, `Disclosure` |
+| Grouping | `Card`, `ListRow`, `ObjectRow`, `PageColumns`, `FactList`, `Disclosure` |
 | Overlay | `Dialog`, `Menu`, `Tooltip` |
-| Message | `Toast` (temporary), `Banner` (persistent) |
+| Message | `Toast` (temporary), `Note` (persistent) |
+| Generated text | `CodeBlock` |
 | Waiting, emptiness | `Skeleton`, `Spinner`, `Progress`, `EmptyState`, `ErrorState` |
 | Data | `Table`, `Metric` |
 

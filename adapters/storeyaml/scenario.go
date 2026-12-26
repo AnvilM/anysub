@@ -18,56 +18,93 @@ const (
 )
 
 type scenarioFile struct {
-	Target    string `yaml:"target"`
-	Templates struct {
-		Base        string `yaml:"base"`
-		Outbound    string `yaml:"outbound"`
-		URLTest     string `yaml:"urltest"`
-		Balancer    string `yaml:"balancer"`
-		Observatory string `yaml:"observatory"`
-	} `yaml:"templates"`
-	Select  []string    `yaml:"select"`
-	Exclude []string    `yaml:"exclude"`
-	Steps   []stepEntry `yaml:"steps"`
-	Use     *struct {
-		Tag string `yaml:"tag"`
-	} `yaml:"use"`
+	Target    string         `yaml:"target"`
+	Templates templatesEntry `yaml:"templates,omitempty"`
+	Select    []string       `yaml:"select,omitempty"`
+	Exclude   []string       `yaml:"exclude,omitempty"`
+	Steps     []stepEntry    `yaml:"steps,omitempty"`
+	Use       *useEntry      `yaml:"use,omitempty"`
+}
+
+type templatesEntry struct {
+	Base        string `yaml:"base,omitempty"`
+	Outbound    string `yaml:"outbound,omitempty"`
+	URLTest     string `yaml:"urltest,omitempty"`
+	Balancer    string `yaml:"balancer,omitempty"`
+	Observatory string `yaml:"observatory,omitempty"`
+}
+
+type useEntry struct {
+	Tag string `yaml:"tag"`
 }
 
 // The actions and keys are pointers, so that core can tell which are set.
 type stepEntry struct {
-	Where    string         `yaml:"where"`
-	Override *overrideEntry `yaml:"override"`
-	URLTest  *urlTestEntry  `yaml:"urltest"`
-	Detour   *detourEntry   `yaml:"detour"`
+	Override *overrideEntry `yaml:"override,omitempty"`
+	URLTest  *urlTestEntry  `yaml:"urltest,omitempty"`
+	Detour   *detourEntry   `yaml:"detour,omitempty"`
+	Where    string         `yaml:"where,omitempty"`
 }
 
 type overrideEntry struct {
-	VLESSUUID            *string `yaml:"vless-uuid"`
-	SSPass               *string `yaml:"ss-pass"`
-	TLSSNI               *string `yaml:"tls-sni"`
-	TLSInsecure          *bool   `yaml:"tls-insecure"`
-	TLSVerifyNameFromSNI *bool   `yaml:"tls-verify-name-from-sni"`
-	ResolveDNS           *bool   `yaml:"resolve-dns"`
+	VLESSUUID            *string `yaml:"vless-uuid,omitempty"`
+	SSPass               *string `yaml:"ss-pass,omitempty"`
+	TLSSNI               *string `yaml:"tls-sni,omitempty"`
+	TLSInsecure          *bool   `yaml:"tls-insecure,omitempty"`
+	TLSVerifyNameFromSNI *bool   `yaml:"tls-verify-name-from-sni,omitempty"`
+	ResolveDNS           *bool   `yaml:"resolve-dns,omitempty"`
 }
 
 type urlTestEntry struct {
-	Tag    string         `yaml:"tag"`
-	Params map[string]any `yaml:"params"`
+	Tag    string         `yaml:"tag,omitempty"`
+	Params map[string]any `yaml:"params,omitempty"`
 }
 
 type detourEntry struct {
 	Via string `yaml:"via"`
 }
 
+// FormatScenario writes a scenario as the text of a scenario file.
+func (s *Store) FormatScenario(scenario core.Scenario, paths app.TemplatePaths) ([]byte, error) {
+	file := scenarioFile{
+		Target:    string(scenario.Target),
+		Templates: templatesEntry(paths),
+		Select:    scenario.Select,
+		Exclude:   scenario.Exclude,
+	}
+	if scenario.Use != nil {
+		file.Use = &useEntry{Tag: scenario.Use.Tag}
+	}
+	for _, step := range scenario.Steps {
+		entry := stepEntry{Where: step.Where}
+		if o := step.Override; o != nil {
+			value := overrideEntry(*o)
+			entry.Override = &value
+		}
+		if u := step.URLTest; u != nil {
+			entry.URLTest = &urlTestEntry{Tag: u.Tag, Params: u.Params}
+		}
+		if d := step.Detour; d != nil {
+			entry.Detour = &detourEntry{Via: d.Via}
+		}
+		file.Steps = append(file.Steps, entry)
+	}
+	return encodeYAML("scenario", file)
+}
+
 // Scenarios returns the names of the scenario files, sorted.
 func (s *Store) Scenarios() ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(s.dir, scenariosDir))
+	return s.names(scenariosDir)
+}
+
+// names returns the names of the .yaml files of a directory, sorted.
+func (s *Store) names(dir string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(s.dir, dir))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("list scenarios: %w", err)
+		return nil, fmt.Errorf("list %s: %w", dir, err)
 	}
 	var names []string
 	for _, entry := range entries {
@@ -146,13 +183,7 @@ func (s *Store) ParseScenario(name string, data []byte) (app.ScenarioFile, error
 		return result, err
 	}
 
-	result.Templates = app.TemplatePaths{
-		Base:        file.Templates.Base,
-		Outbound:    file.Templates.Outbound,
-		URLTest:     file.Templates.URLTest,
-		Balancer:    file.Templates.Balancer,
-		Observatory: file.Templates.Observatory,
-	}
+	result.Templates = app.TemplatePaths(file.Templates)
 	result.Scenario = core.Scenario{
 		Target:  core.Target(file.Target),
 		Select:  file.Select,
@@ -186,4 +217,9 @@ func (e stepEntry) step() core.Step {
 		step.Detour = &core.DetourStep{Via: d.Via}
 	}
 	return step
+}
+
+// ScenarioPath is the file of the scenario of this name.
+func (s *Store) ScenarioPath(name string) string {
+	return filepath.Join(s.dir, scenariosDir, name+scenarioExt)
 }

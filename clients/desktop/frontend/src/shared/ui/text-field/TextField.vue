@@ -5,9 +5,8 @@ import FieldMessage from './FieldMessage.vue'
 // Attributes (autocomplete, placeholder, readonly, events) go to the input.
 defineOptions({ inheritAttrs: false })
 
-const { type = 'text' } = defineProps<{
+defineProps<{
   label: string
-  type?: 'text' | 'password'
   hint?: string
   error?: string
 }>()
@@ -22,21 +21,16 @@ defineExpose({ focus: () => input.value?.focus() })
   <div class="field">
     <!-- Without .prevent, pressing the label blurs the input until the button is released. -->
     <label :for="id" @mousedown.prevent>{{ label }}</label>
-    <div class="input-wrap" :class="{ 'has-action': $slots.action }">
-      <input
-        :id="id"
-        ref="input"
-        v-model="value"
-        v-bind="$attrs"
-        class="input"
-        :type="type"
-        :aria-invalid="error ? true : undefined"
-        :aria-describedby="`${id}-msg`"
-      />
-      <div v-if="$slots.action" class="input-action">
-        <slot name="action" />
-      </div>
-    </div>
+    <input
+      :id="id"
+      ref="input"
+      v-model="value"
+      v-bind="$attrs"
+      class="input"
+      type="text"
+      :aria-invalid="error ? true : undefined"
+      :aria-describedby="`${id}-msg`"
+    />
     <FieldMessage :id="`${id}-msg`" :error="error" :hint="hint" />
   </div>
 </template>
@@ -53,8 +47,4 @@ defineExpose({ focus: () => input.value?.focus() })
   border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
 .input[aria-invalid="true"] { border:1px solid var(--error-fg); box-shadow:0 0 0 1px var(--error-fg); }
 .input[aria-invalid="true"]:focus { border-color:var(--error-fg); box-shadow:0 0 0 2px var(--error-fg); }
-.input-wrap { position:relative; display:flex; }
-.input-wrap.has-action .input { padding-inline-end:var(--space-8); }
-.input-action { position:absolute; inset-inline-end:0; inset-block:0; display:flex; align-items:center; }
-.input-action :deep(.btn:focus-visible) { outline-offset:-6px; }
 </style>

@@ -44,7 +44,7 @@ Validate and run configs with external `sing-box` and `xray` binaries on desktop
 - `internal/proc/tempconfig.go`: the temporary config.
 - `internal/proc/process_linux.go`: process control on Linux.
 - `internal/proc/process_unix.go`: process control on other Unix systems.
-- `internal/proc/process_windows.go`: process control and the job object on Windows.
+- `internal/proc/process_windows.go`: process control, hidden child windows and the job object on Windows.
 
 ## Topics
 - none

@@ -6,14 +6,14 @@ The repository rules in [AGENTS.md](../../../AGENTS.md) apply and override this 
 The interface of the desktop client over the use cases of `app`. Behavior is in [spec 12.4](../../../docs/spec.md#124-desktop-ui-wails-v3). Screens and features that the spec or the owner did not ask for are not added.
 
 ## Design
-[design-system.md](design-system.md) is the single authority for all design and UI work. The whole design MUST follow it completely.
+[design-system.md](design-system.md) is the single authority for all design and UI work. The whole design MUST follow it completely. It is the written form of the owner's mockup, which wins on any disagreement: then the document is fixed.
 - Read it before any UI change; when code and the document disagree, the document wins.
 - Global CSS is only `src/app/styles/{tokens,base}.css`: copies of the "Ready-made code" section. Change the document first, then the copies.
 - Styles of a component or a page are written in its `<style scoped>`, never in a global file. They use tokens only.
 - Before finishing, go through "Definition of Done" by reading the code; the owner checks the result.
 
 ## Stack
-Vue 3 (`<script setup>`, TypeScript), Vite, Vue Router, TanStack Vue Query, VueUse, Lucide, `@wailsio/runtime`.
+Vue 3 (`<script setup>`, TypeScript), Vite, Vue Router, TanStack Vue Query, VueUse, Lucide, `vue-i18n`, `@wailsio/runtime`.
 Use an existing library before writing your own solution. Components of `shared/ui` come before new ones.
 
 ## Architecture
@@ -30,4 +30,4 @@ Feature-Sliced Design, laid out as in the "Architecture" section of the design s
 - Routes use hash history: the assets are embedded.
 
 ## Language
-English only, in code and in the interface.
+Code is in English. The interface is in Russian and English; user-visible strings are only in the catalogs of `src/shared/i18n/locales`.

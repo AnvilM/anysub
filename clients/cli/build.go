@@ -143,6 +143,10 @@ type jsonNode struct {
 	Members      []string      `json:"members,omitempty"`
 	Selected     bool          `json:"selected"`
 	OriginServer string        `json:"originServer,omitempty"`
+	Name         string        `json:"name,omitempty"`
+	Occurrence   int           `json:"occurrence,omitempty"`
+	Security     string        `json:"security,omitempty"`
+	Transport    string        `json:"transport,omitempty"`
 }
 
 type jsonWarning struct {

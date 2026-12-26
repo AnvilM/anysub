@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { onMounted, useId, useTemplateRef, watch } from 'vue'
+import { onBeforeUnmount, onMounted, useId, useTemplateRef, watch } from 'vue'
+import { useI18n } from '@/shared/i18n'
 import { X } from '@/shared/icons'
 import { UiButton } from '@/shared/ui/button'
 
 const props = defineProps<{
   title: string
-  closeLabel: string
   busy?: boolean
   /** Constant height: the header and the actions stay, the body scrolls. */
   tall?: boolean
 }>()
 const open = defineModel<boolean>('open', { required: true })
 
+const { t } = useI18n()
 const dialog = useTemplateRef('dialog')
 const titleId = useId()
 
@@ -24,6 +25,8 @@ function sync() {
 
 watch(open, sync, { flush: 'post' })
 onMounted(sync)
+// Closing before the removal returns the focus to the opener, also in a stack.
+onBeforeUnmount(() => dialog.value?.close())
 
 // The close event is late: a dialog that is open again stays so.
 function onClose() {
@@ -56,8 +59,8 @@ function close() {
         variant="ghost"
         size="sm"
         icon-only
-        :aria-label="closeLabel"
-        :title="closeLabel"
+        :aria-label="t('common.close')"
+        :title="t('common.close')"
         @click="close"
       >
         <X class="icon icon-md" aria-hidden="true" />
@@ -65,7 +68,7 @@ function close() {
     </div>
     <div v-if="tall" class="body"><slot /></div>
     <slot v-else />
-    <div v-if="$slots.actions" class="actions"><slot name="actions" /></div>
+    <div v-if="$slots.actions" class="foot"><slot name="actions" /></div>
   </dialog>
 </template>
 
@@ -83,13 +86,24 @@ function close() {
 .is-tall .head { flex:none; }
 .body { flex:1; min-block-size:0; overflow-y:auto; scrollbar-gutter:stable;
   margin-inline:calc(-1 * var(--space-1)); padding-inline:var(--space-1); }
-.actions { display:flex; flex:none; flex-wrap:nowrap; justify-content:flex-end; gap:var(--space-2);
+/* Holds the buttons themselves, or a DialogActions row. */
+.foot { display:flex; flex:none; flex-wrap:nowrap; justify-content:flex-end; gap:var(--space-2);
   margin-block-start:var(--space-4); }
+.foot > :deep(.actions) { flex:1; }
+.foot :deep(.danger) { margin-inline-end:auto; color:var(--error-fg); }
 /* The scrollbar lives in the dialog padding, clear of the rounded corners. */
 @media (hover:hover) and (pointer:fine) {
   .dialog::-webkit-scrollbar-track { margin-block:var(--radius-2xl); }
   .body { margin-inline-end:calc(-1 * var(--space-3));
     padding-inline-end:calc(var(--space-3) - var(--scrollbar-size)); }
 }
+@media (max-width:639px) {
+  .dialog { inline-size:100%; max-inline-size:100%; margin:auto 0 0;
+    border-radius:var(--radius-2xl) var(--radius-2xl) 0 0;
+    padding-block-end:calc(var(--space-5) + env(safe-area-inset-bottom)); }
+  .dialog[open] { animation:sheet var(--dur-slow) var(--ease-out); }
+  .dialog.is-tall { block-size:92dvh; padding-inline:var(--space-4); }
+}
+@keyframes sheet { from { transform:translateY(100%); } }
 @keyframes pop { from { opacity:0; transform:scale(.96); } }
 </style>

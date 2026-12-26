@@ -1,28 +1,22 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
-import { IconTile } from '@/shared/ui/icon-tile'
+import { useTemplateRef } from 'vue'
 
-defineProps<{ icon: Component; title: string; subtitle: string; hue?: 'violet' | 'teal' }>()
+// The tinted row of lists and of the builder. A press on its padding opens it.
+const row = useTemplateRef('row')
+
+function press(event: MouseEvent) {
+  if (event.target === row.value) row.value?.querySelector<HTMLElement>('[data-open]')?.click()
+}
 </script>
 
 <template>
-  <div class="row">
-    <IconTile :hue="hue"><component :is="icon" class="icon icon-md" /></IconTile>
-    <div class="row-main">
-      <p class="row-title">{{ title }}</p>
-      <p class="t-meta">{{ subtitle }}</p>
-      <slot />
-    </div>
-    <slot name="end" />
-  </div>
+  <li ref="row" class="row" @click="press">
+    <slot />
+  </li>
 </template>
 
 <style scoped>
-.row { display:flex; align-items:center; gap:var(--space-4); min-block-size:4.75rem;
-  padding-block:var(--space-2); }
-.row + .row { border-block-start:1px solid var(--border-subtle); }
-.row-main { flex:1; min-inline-size:0; line-height:1.4; overflow-wrap:anywhere; }
-.row-main p { line-height:1.4; }
-.row-title { font-weight:500; }
-@media (max-width:639px) { .row { flex-wrap:wrap; } }
+.row { position:relative; display:flex; align-items:center; gap:var(--space-3); min-block-size:5rem;
+  padding:var(--space-3) var(--space-5); background:var(--bg-subtle); border-radius:var(--radius-lg); cursor:pointer; }
+@media (hover:hover) { .row:hover { background:var(--bg-hover); } }
 </style>

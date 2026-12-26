@@ -50,9 +50,5 @@ func (a *App) target(build BuildSpec) (core.Target, error) {
 	if build.Scenario == "" {
 		return defaultScenario().Target, nil
 	}
-	file, err := a.Store.Scenario(build.Scenario)
-	if err != nil {
-		return "", err
-	}
-	return file.Scenario.Target, nil
+	return a.scenarioTarget(build.Scenario)
 }

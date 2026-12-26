@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useI18n } from '@/shared/i18n'
 import { Copy, Eye, EyeOff } from '@/shared/icons'
 import { copyText } from '@/shared/lib/clipboard'
 import { UiButton } from '@/shared/ui/button'
@@ -7,16 +8,12 @@ import { UiButton } from '@/shared/ui/button'
 const props = defineProps<{
   caption: string
   value: string
-  /** Masked until revealed; the three labels below are required with it. */
+  /** Masked until revealed. */
   secret?: boolean
-  showLabel?: string
-  hideLabel?: string
-  hiddenLabel?: string
-  /** Accessible name of the copy button. */
-  copyLabel?: string
 }>()
 const emit = defineEmits<{ copied: [ok: boolean] }>()
 
+const { t } = useI18n()
 const revealed = ref(false)
 const masked = computed(() => props.secret && !revealed.value)
 
@@ -31,7 +28,7 @@ async function copy() {
       <span class="t-meta">{{ caption }}</span>
       <template v-if="masked">
         <span class="copy-value" aria-hidden="true">{{ '•'.repeat(value.length) }}</span>
-        <span class="hidden-label">{{ hiddenLabel }}</span>
+        <span class="hidden-label">{{ t('common.hidden') }}</span>
       </template>
       <span v-else class="copy-value">{{ value }}</span>
     </div>
@@ -41,8 +38,8 @@ async function copy() {
       size="sm"
       icon-only
       :aria-pressed="revealed"
-      :aria-label="revealed ? hideLabel : showLabel"
-      :title="revealed ? hideLabel : showLabel"
+      :aria-label="t(revealed ? 'common.hide' : 'common.show')"
+      :title="t(revealed ? 'common.hide' : 'common.show')"
       @click="revealed = !revealed"
     >
       <EyeOff v-if="revealed" class="icon" aria-hidden="true" />
@@ -52,8 +49,8 @@ async function copy() {
       variant="ghost"
       size="sm"
       icon-only
-      :aria-label="copyLabel ?? `Copy ${caption}`"
-      title="Copy"
+      :aria-label="t('common.copyNamed', { name: caption })"
+      :title="t('common.copy')"
       @click="copy"
     >
       <Copy class="icon" aria-hidden="true" />

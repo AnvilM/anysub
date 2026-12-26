@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = defineProps<{ checked: boolean; busy?: boolean }>()
+const props = defineProps<{ checked: boolean; busy?: boolean; disabled?: boolean }>()
 const emit = defineEmits<{ change: [checked: boolean] }>()
 
 // The state is owned by the parent: the wanted value is reported, the shown one stays.
@@ -12,13 +12,14 @@ function onChange(event: Event) {
 </script>
 
 <template>
-  <label class="choice">
+  <label class="choice" :class="{ off: disabled }">
     <slot />
     <input
       type="checkbox"
       role="switch"
       class="switch"
       :checked="checked"
+      :disabled="disabled"
       :aria-busy="busy || undefined"
       :aria-disabled="busy || undefined"
       @change="onChange"
@@ -27,7 +28,7 @@ function onChange(event: Event) {
 </template>
 
 <style scoped>
-.choice { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3);
+.choice { display:flex; align-items:center; justify-content:space-between; gap:var(--space-4);
   min-block-size:var(--control-sm); cursor:pointer; }
 .switch { appearance:none; position:relative; inline-size:52px; block-size:32px; margin:0; flex:none;
   border-radius:var(--radius-full); background:var(--border-control); cursor:pointer; }
@@ -37,4 +38,6 @@ function onChange(event: Event) {
 .switch:checked { background:var(--accent); }
 .switch:checked::after { transform:translateX(20px); }
 [dir="rtl"] .switch:checked::after { transform:translateX(-20px); }
+.off, .off .switch { cursor:not-allowed; }
+.off .switch { opacity:.45; }
 </style>
