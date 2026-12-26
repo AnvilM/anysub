@@ -23,8 +23,12 @@ func main() {
 	})
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "anysub",
-		URL:   "/",
+		Title:     "anysub",
+		URL:       "/",
+		Width:     1100,
+		Height:    760,
+		MinWidth:  640,
+		MinHeight: 480,
 	})
 
 	if err := app.Run(); err != nil {

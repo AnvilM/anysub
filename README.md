@@ -21,7 +21,7 @@ wails3 build
 
 The binary is written to `clients/desktop/bin/`.
 
-The desktop client is only a base for now: an empty window.
+The desktop client is only a base for now: an empty window, the design system and shared components.
 
 ## Quick start
 

@@ -88,7 +88,7 @@ Scope: Wails v3 client with a Vue frontend over `app`, with the same YAML files.
 
 Status: in progress.
 
-- Base: a Wails v3 project with an empty Vue frontend. Done.
+- Base: a Wails v3 project with a Vue frontend, the design system and shared components. Done.
 - Design of the screens: comes from the owner.
 - Services over `app`, the screens, the DNS cache of `adapters/dns`.
 - Owner check:
